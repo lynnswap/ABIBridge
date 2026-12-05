@@ -50,7 +50,8 @@ extension ThrowingCounter: ABIBridgeSwiftValue {
     public static var swiftABIType: NativeType { .int64 }
 }
 
-struct SwiftThrowingInvocationTests {
+@Suite(.serialized)
+struct SwiftThrowingWitnessTests {
     private func resolveAsyncWitness() async throws -> NativeSwiftMethod<
         @concurrent (ErrorLifetimeToken, Bool) async throws(LargeFailure) -> Int64
     > {
@@ -159,7 +160,9 @@ struct SwiftThrowingInvocationTests {
         }
         #expect(try invokeSyncThrowingWitness(receiver, failure, false) == 43)
     }
+}
 
+struct SwiftThrowingInvocationTests {
     @Test func mutationWritesBackEvenWhenNativeCodeThrows() async throws {
         let type = try await ABIRuntime.shared.resolve(
             .swift(.type("ManagedSwiftFixtures.ThrowingCounter", as: ThrowingCounter.self))
