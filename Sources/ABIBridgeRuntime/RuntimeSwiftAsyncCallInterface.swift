@@ -26,7 +26,8 @@ package final class RuntimeSwiftAsyncCallInterface: @unchecked Sendable {
         result: RuntimeValueType,
         parameters: [RuntimeValueType],
         errorPlan: RuntimeErrorConvention?,
-        inheritsCallerIsolation: Bool
+        inheritsCallerIsolation: Bool,
+        witnessMethod: Bool
     ) throws {
         self.inheritsCallerIsolation = inheritsCallerIsolation
         let handles: [OpaquePointer?] = parameters.map(\.handle)
@@ -40,6 +41,7 @@ package final class RuntimeSwiftAsyncCallInterface: @unchecked Sendable {
                     errorPlan?.type.handle,
                     errorPlan?.isTyped ?? false,
                     inheritsCallerIsolation,
+                    witnessMethod,
                     &failure
                 )
             }
@@ -59,7 +61,8 @@ extension RuntimeSwiftAsyncCallInterface {
         result: RuntimeValueType,
         parameters: [RuntimeValueType],
         errorPlan: RuntimeErrorConvention?,
-        inheritsCallerIsolation: Bool
+        inheritsCallerIsolation: Bool,
+        witnessMethod: Bool
     ) throws -> RuntimeSwiftAsyncCallInterface {
         try cache.interface(
             for: RuntimeCallInterfaceKey(
@@ -67,14 +70,16 @@ extension RuntimeSwiftAsyncCallInterface {
                 parameters: parameters,
                 error: errorPlan?.type,
                 typedError: errorPlan?.isTyped ?? false,
-                inheritsCallerIsolation: inheritsCallerIsolation
+                inheritsCallerIsolation: inheritsCallerIsolation,
+                witnessMethod: witnessMethod
             )
         ) {
             try RuntimeSwiftAsyncCallInterface(
                 result: result,
                 parameters: parameters,
                 errorPlan: errorPlan,
-                inheritsCallerIsolation: inheritsCallerIsolation
+                inheritsCallerIsolation: inheritsCallerIsolation,
+                witnessMethod: witnessMethod
             )
         }
     }

@@ -626,7 +626,12 @@ final class SwiftHookSignature: @unchecked Sendable {
         self.initializeResult = initializeResult; self.takeResult = takeResult
         self.interface =
             try interface
-            ?? SwiftCallInterface(result: result, parameters: self.arguments, errorPlan: errorPlan)
+            ?? SwiftCallInterface(
+                result: result,
+                parameters: self.arguments,
+                errorPlan: errorPlan,
+                witnessMethod: generic?.isWitnessMethod == true
+            )
     }
     func matches(_ other: SwiftHookSignature) -> Bool {
         guard

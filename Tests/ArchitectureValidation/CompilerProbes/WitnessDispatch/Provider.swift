@@ -68,3 +68,14 @@ public final class DelegateObject: Delegate {
         throw DelegateFailure.code(1)
     }
 }
+
+public protocol AsyncThrowingDelegate: Delegate {
+    @concurrent func asyncFail<Failure: Error>(_ failure: Failure) async throws(Failure)
+}
+
+extension DelegateObject: AsyncThrowingDelegate {
+    @concurrent @inline(never)
+    public func asyncFail<Failure: Error>(_ failure: Failure) async throws(Failure) {
+        throw failure
+    }
+}

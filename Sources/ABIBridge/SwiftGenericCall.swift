@@ -637,6 +637,7 @@ enum SwiftDeclaredTypeMatch: Equatable, Sendable {
 struct SwiftGenericCallPlan: Sendable {
     private(set) var declaredTypeMatch = SwiftDeclaredTypeMatch.unchecked
     let binding: SwiftGenericBinding
+    var isWitnessMethod: Bool { binding.declaration.dispatchProtocol != nil }
     private(set) var metadata: SwiftGenericArgumentBuffer
     private let context: SwiftGenericTypeContext?
     private let enclosingMetadata: Any.Type?

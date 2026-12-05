@@ -118,6 +118,52 @@ public final class ReferenceFailure: Error {
     }
 }
 
+public protocol ThrowingCounterWitness {
+    @concurrent
+    func asyncLargeResult(
+        _ token: ErrorLifetimeToken,
+        _ fail: Bool
+    ) async throws(LargeFailure) -> Int64
+    func syncResult<Failure: Error>(_ failure: Failure, _ fail: Bool) throws(Failure) -> Int64
+}
+
+extension ThrowingCounter: ThrowingCounterWitness {
+    @concurrent
+    public func asyncLargeResult(
+        _ token: ErrorLifetimeToken,
+        _ fail: Bool
+    ) async throws(LargeFailure) -> Int64 {
+        await Task.yield()
+        if fail { throw LargeFailure(token) }
+        return count
+    }
+
+    public func syncResult<Failure: Error>(
+        _ failure: Failure,
+        _ fail: Bool
+    ) throws(Failure) -> Int64 {
+        if fail { throw failure }
+        return count
+    }
+}
+
+@concurrent
+@inline(never) public func invokeAsyncThrowingWitness(
+    _ counter: any ThrowingCounterWitness,
+    _ token: ErrorLifetimeToken,
+    _ fail: Bool
+) async throws(LargeFailure) -> Int64 {
+    try await counter.asyncLargeResult(token, fail)
+}
+
+@inline(never) public func invokeSyncThrowingWitness(
+    _ counter: any ThrowingCounterWitness,
+    _ failure: LargeFailure,
+    _ fail: Bool
+) throws(LargeFailure) -> Int64 {
+    try counter.syncResult(failure, fail)
+}
+
 @inline(never) public func stackedErrorResult(
     _ a: Int64, _ b: Int64, _ c: Int64, _ d: Int64, _ e: Int64, _ f: Int64, _ g: Int64, _ h: Int64,
     _ token: ErrorLifetimeToken, _ fail: Bool

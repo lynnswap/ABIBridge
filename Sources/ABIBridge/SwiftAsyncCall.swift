@@ -60,7 +60,8 @@ final class SwiftAsyncCallInterface: @unchecked Sendable {
         result: CValueType,
         parameters: [CValueType],
         errorPlan: SwiftErrorPlan?,
-        inheritsCallerIsolation: Bool
+        inheritsCallerIsolation: Bool,
+        witnessMethod: Bool = false
     ) throws {
         runtime = try withRuntimeErrors {
             try RuntimeSwiftAsyncCallInterface.cached(
@@ -69,7 +70,8 @@ final class SwiftAsyncCallInterface: @unchecked Sendable {
                 errorPlan: errorPlan.map {
                     RuntimeErrorConvention(type: $0.type.runtime, isTyped: $0.isTyped)
                 },
-                inheritsCallerIsolation: inheritsCallerIsolation
+                inheritsCallerIsolation: inheritsCallerIsolation,
+                witnessMethod: witnessMethod
             )
         }
     }
@@ -149,7 +151,8 @@ final class SwiftAsyncCall: Sendable {
                 result: values.result.type,
                 parameters: types,
                 errorPlan: errorPlan,
-                inheritsCallerIsolation: inheritsCallerIsolation
+                inheritsCallerIsolation: inheritsCallerIsolation,
+                witnessMethod: generic?.isWitnessMethod == true
             )
         }
         self.errorPlan = errorPlan

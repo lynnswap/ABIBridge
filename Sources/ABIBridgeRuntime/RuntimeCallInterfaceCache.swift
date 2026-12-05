@@ -9,12 +9,14 @@ struct RuntimeCallInterfaceKey: Sendable, Equatable {
     var error: RuntimeValueType? = nil
     var typedError = false
     var inheritsCallerIsolation = false
+    var witnessMethod = false
 
     static func == (first: Self, second: Self) -> Bool {
         guard first.parameters.count == second.parameters.count,
             first.fixedParameterCount == second.fixedParameterCount,
             first.typedError == second.typedError,
             first.inheritsCallerIsolation == second.inheritsCallerIsolation,
+            first.witnessMethod == second.witnessMethod,
             equal(first.result, second.result)
         else { return false }
         switch (first.error, second.error) {

@@ -436,7 +436,8 @@ struct SwiftResultStorage {
 
 static ABISwiftCallInterface *createSwiftCallInterface(
     const ABIValueType *result, const ABIValueType *const *parameters,
-    size_t count, const ABIValueType *errorResult, bool typedError, ABIResolutionFailure **error)
+    size_t count, const ABIValueType *errorResult, bool typedError, bool witnessMethod,
+    ABIResolutionFailure **error, bool asyncEntryIndirectError = false)
 {
     if (error) *error = nullptr;
     if (!result || (count && !parameters)) {
@@ -456,7 +457,7 @@ static ABISwiftCallInterface *createSwiftCallInterface(
         interface->typedError = typedError;
         // Swift merges direct typed errors into integer result registers.
         // Floating/indirect errors and indirect ordinary results need a
-        // separate trailing error-output pointer (GenCall.cpp).
+        // separate error-output pointer (GenCall.cpp).
         interface->indirectError = typedError && (interface->resultLayout.indirect || !interface->indirectResults.empty() ||
             interface->errorLayout.indirect ||
             std::any_of(interface->errorLayout.components.begin(), interface->errorLayout.components.end(),
@@ -491,7 +492,12 @@ static ABISwiftCallInterface *createSwiftCallInterface(
         append({index, {field.offset, sizeof(void *), false}, Bank::stack, 0, true,
                 field.type->size(), ArgumentSource::result, field.type->swiftPack ? field.type.get() : nullptr});
     }
-    for (size_t index = 0; index < count; ++index) {
+    // IRGen appends Self metadata and its witness table after the error output.
+    const size_t errorIndex = witnessMethod ? count - 2 : count;
+    for (size_t index = 0; index <= count; ++index) {
+        if (index == errorIndex && (interface->indirectError || asyncEntryIndirectError))
+            append({0, {0, sizeof(void *), false}, Bank::stack, 0, false, 0, ArgumentSource::error});
+        if (index == count) break;
         if (!parameters[index]) {
             fail(error, ABIFailureInvalidRequest, "Each Swift parameter requires a storage description.");
             return nullptr;
@@ -510,8 +516,6 @@ static ABISwiftCallInterface *createSwiftCallInterface(
             }
         }
     }
-    if (interface->indirectError)
-        append({0, {0, sizeof(void *), false}, Bank::stack, 0, false, 0, ArgumentSource::error});
     interface->stackSize = aligned(stack, 16);
     return interface.release();
 }
@@ -519,17 +523,17 @@ static ABISwiftCallInterface *createSwiftCallInterface(
 ABISwiftCallInterface *ABICreateSwiftCallInterface(
     const ABIValueType *result, const ABIValueType *const *parameters,
     size_t count, ABIResolutionFailure **error) {
-    return createSwiftCallInterface(result, parameters, count, nullptr, false, error);
+    return createSwiftCallInterface(result, parameters, count, nullptr, false, false, error);
 }
 
 ABISwiftCallInterface *ABICreateSwiftThrowingCallInterface(
     const ABIValueType *result, const ABIValueType *const *parameters, size_t count,
-    const ABIValueType *errorResult, bool typedError, ABIResolutionFailure **error) {
+    const ABIValueType *errorResult, bool typedError, bool witnessMethod, ABIResolutionFailure **error) {
     if (!errorResult) {
         fail(error, ABIFailureInvalidRequest, "A throwing Swift call requires an error representation.");
         return nullptr;
     }
-    return createSwiftCallInterface(result, parameters, count, errorResult, typedError, error);
+    return createSwiftCallInterface(result, parameters, count, errorResult, typedError, witnessMethod, error);
 }
 
 void ABIReleaseSwiftCallInterface(ABISwiftCallInterface *interface) { delete interface; }
@@ -575,7 +579,7 @@ std::vector<LoweredPart> loweredParts(const std::shared_ptr<TypeStorage> &type, 
     if (result) {
         const ABIValueType value{type};
         const std::unique_ptr<ABISwiftCallInterface> interface(
-            createSwiftCallInterface(&value, nullptr, 0, nullptr, false, nullptr));
+            createSwiftCallInterface(&value, nullptr, 0, nullptr, false, false, nullptr));
         for (const auto &move : interface->moves) {
             const auto role = move.bank == Bank::indirectResult ? SlotRole::indirectResult : SlotRole::output;
             if (move.source == ArgumentSource::directResult) appendAddress(role, *interface->directResult);
@@ -818,14 +822,14 @@ void ABISwiftAsyncResumeCaller(swift::AsyncContext *context __attribute__((swift
 ABISwiftAsyncCallInterface *ABICreateSwiftAsyncCallInterface(
     const ABIValueType *result, const ABIValueType *const *parameters, size_t count,
     const ABIValueType *errorResult, bool typedError, bool inheritsCallerIsolation,
-    ABIResolutionFailure **error) {
+    bool witnessMethod, ABIResolutionFailure **error) {
     if (error) *error = nullptr;
     if (count && !parameters) {
         fail(error, ABIFailureInvalidRequest, "Async arguments require native layouts.");
         return nullptr;
     }
     auto completion = std::shared_ptr<ABISwiftCallInterface>(
-        createSwiftCallInterface(result, nullptr, 0, errorResult, typedError, error));
+        createSwiftCallInterface(result, nullptr, 0, errorResult, typedError, false, error));
     if (!completion) return nullptr;
     using Type = std::unique_ptr<ABIValueType, decltype(&ABIReleaseValueType)>;
     Type pointer(ABICreateScalarType(ABIValuePointer, error), ABIReleaseValueType);
@@ -838,9 +842,9 @@ ABISwiftAsyncCallInterface *ABICreateSwiftAsyncCallInterface(
     for (size_t index = 0; index < completion->indirectResults.size(); ++index) inputs.push_back(pointer.get());
     if (inheritsCallerIsolation) { inputs.push_back(pointer.get()); inputs.push_back(pointer.get()); }
     for (size_t index = 0; index < count; ++index) inputs.push_back(parameters[index]);
-    if (completion->indirectError) inputs.push_back(pointer.get());
     auto entry = std::shared_ptr<ABISwiftCallInterface>(
-        createSwiftCallInterface(empty.get(), inputs.data(), inputs.size(), nullptr, false, error));
+        createSwiftCallInterface(empty.get(), inputs.data(), inputs.size(), nullptr, false, witnessMethod,
+                                 error, completion->indirectError));
     if (!entry) return nullptr;
     return new ABISwiftAsyncCallInterface{std::move(entry), std::move(completion), count, inheritsCallerIsolation};
 }
@@ -895,7 +899,6 @@ ABISwiftAsyncInvocation *ABICreateSwiftAsyncInvocation(
         }
         inputs.push_back(arguments[index]);
     }
-    if (interface->completion->indirectError) inputs.push_back(&invocation->errorResult);
     return invocation.release();
 }
 bool ABISwiftAsyncInvocationDidThrow(const ABISwiftAsyncInvocation *invocation) { return invocation->didThrow; }
@@ -909,8 +912,8 @@ extern "C" SwiftAsyncTransfer *ABIPrepareSwiftAsyncEntry(
     bridge->executor = swift_task_getCurrentExecutor();
     invocation->isolation[0] = actor;
     invocation->isolation[1] = witness;
-    marshalSwiftArguments(invocation->entry.get(), invocation->arguments.data(), nullptr, nullptr, nullptr,
-                          invocation->transfer.values, invocation->packs);
+    marshalSwiftArguments(invocation->entry.get(), invocation->arguments.data(), nullptr, nullptr,
+                          invocation->errorResult, invocation->transfer.values, invocation->packs);
     bridge->callee = static_cast<SwiftAsyncHeader *>(swift_task_alloc(invocation->contextSize));
     bridge->callee->parent = reinterpret_cast<swift::AsyncContext *>(bridge);
     bridge->callee->resume = ABISwiftAsyncResume;
@@ -1176,7 +1179,7 @@ void unpackArguments(const ABISwiftCallInterface &interface, CallFrame &frame,
         if (move.source == ArgumentSource::result || move.source == ArgumentSource::directResult) continue;
         const void *source = slot(frame, move);
         if (move.source == ArgumentSource::error) {
-            // The trailing typed-error pointer is hidden from the Swift body.
+            // The typed-error pointer is hidden from the Swift body.
             if (errorResult) std::memcpy(errorResult, source, sizeof(void *));
             continue;
         }
@@ -1428,7 +1431,8 @@ extern "C" SwiftAsyncTransfer *ABIPrepareSwiftAsyncCallback(
     } else {
     // The native caller's async argument borrows end at completion, not at this
     // entry prologue. Preserve indirect addresses through the suspended body.
-    unpackArguments(*callback->interface.entry, *incoming, invocation->storage, invocation->arguments, nullptr, true);
+    unpackArguments(*callback->interface.entry, *incoming, invocation->storage, invocation->arguments,
+                    &invocation->indirectError, true);
     size_t index = 0;
     auto pointer = [&]() {
         uintptr_t value;
@@ -1441,9 +1445,6 @@ extern "C" SwiftAsyncTransfer *ABIPrepareSwiftAsyncCallback(
         invocation->outputs.push_back(reinterpret_cast<void *>(pointer()));
     if (callback->interface.inheritsCallerIsolation) { actor = pointer(); witness = pointer(); }
     auto *arguments = invocation->arguments.empty() ? nullptr : invocation->arguments.data() + index;
-    index += callback->interface.argumentCount;
-    if (callback->interface.completion->indirectError)
-        invocation->indirectError = reinterpret_cast<void *>(pointer());
     invocation->body = callback->functions.createBody(callback->functions.usesNativeContext
         ? reinterpret_cast<void *>(incoming->context) : callback->context, arguments, invocation->result.data(),
         callback->interface.completion->errorResult ? invocation->error.data() : nullptr, &invocation->didThrow);
@@ -1596,19 +1597,14 @@ bool ABISwiftAsyncIncomingPrepare(ABISwiftIncomingCall *call, const ABISwiftAsyn
     handler->functions = functions; handler->context = context;
     call->handler = std::move(handler);
     call->asynchronous = *interface; call->interface = *interface->completion;
-    unpackArguments(*interface->entry, *call->frame, call->storage, call->arguments, nullptr, true);
+    unpackArguments(*interface->entry, *call->frame, call->storage, call->arguments, &call->indirectError, true);
     size_t prefix = 0;
     auto pointer = [&]() { uintptr_t value; std::memcpy(&value, call->arguments[prefix++], sizeof(value)); return value; };
     if (call->interface.resultLayout.indirect) call->indirectResult = reinterpret_cast<void *>(pointer());
     for (size_t index = 0; index < call->interface.indirectResults.size(); ++index)
         call->outputs.push_back(reinterpret_cast<void *>(pointer()));
     if (interface->inheritsCallerIsolation) { call->isolation[0] = pointer(); call->isolation[1] = pointer(); }
-    if (call->interface.indirectError) {
-        uintptr_t value; std::memcpy(&value, call->arguments[prefix + interface->argumentCount], sizeof(value));
-        call->indirectError = reinterpret_cast<void *>(value);
-    }
     call->arguments.erase(call->arguments.begin(), call->arguments.begin() + prefix);
-    call->arguments.resize(interface->argumentCount);
     call->prepared = true;
     return true;
 }

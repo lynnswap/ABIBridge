@@ -63,6 +63,23 @@ def function(ir, marker):
     require(found, f'Missing function: {marker}')
     return found[0]
 
+def check_async_typed_error(provider):
+    witness = function(provider, r'14DelegateObjectC[^\"]*9asyncFail[^\"]*FTW"\(')
+    header = witness.splitlines()[0]
+    parameters = re.search(r'"\((.*)\) #', header)[1].split(', ')
+    require(sum('swiftasync' in parameter for parameter in parameters) == 1 and
+            sum('swiftself' in parameter for parameter in parameters) == 1,
+            'Async class-bound witness must pass its context and receiver in dedicated registers')
+    ordinary = [parameter for parameter in parameters if not any(
+        attribute in parameter for attribute in ['swiftasync', 'swiftself'])]
+    require(len(ordinary) == 6 and ordinary[-2:] == ['ptr %Self', 'ptr %SelfWitnessTable'],
+            'Only Self metadata and its witness table follow the indirect typed-error output')
+    formal, metadata, conformance, error = ordinary[:-2]
+    require(formal.startswith('ptr noalias ') and conformance.rstrip('"') == metadata.rstrip('"') + '.Error'
+            and re.fullmatch(r'ptr %\d+', error),
+            'Formal argument and method-level metadata and conformance must precede the error output')
+    return header
+
 def check_delegate(provider, caller, sil, registration, pac, narrow, evolution):
     """Compare native class witnesses and the actual dynamic registration code."""
     expected = {'receive': ['i32', 'i32', 'i32', 'ptr', 'i64'] if narrow else ['i64', 'ptr', 'ptr', 'i64'],
@@ -207,6 +224,7 @@ for run in json.loads((ROOT/'run-report.json').read_text())['runs']:
     result['delegate'] = check_delegate(provider, caller, (directory/'provider.sil').read_text(),
                                         (directory/'registration.ll').read_text(), pac, word == 4,
                                         run['library_evolution'])
+    result['async_typed_error'] = check_async_typed_error(provider)
     result.update({'word_size':word,'pointer_authentication':pac,'requirements':[{'slot':i+1,'name':name,'flags':flags[i],'kind':flags[i]&15,'discriminator':flags[i]>>16} for i,name in enumerate(NAMES)],'tables':table_rows,'calls':calls,'generic_conformances':conformances})
     reports.append(result)
     print(f"PASS check {run['xcode']} {run['target']} evolution={run['library_evolution']}")

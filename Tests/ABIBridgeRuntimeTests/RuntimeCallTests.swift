@@ -309,7 +309,8 @@ struct RuntimeCallTests {
             parameters: Array(repeating: integer, count: 10)
                 + Array(repeating: floating, count: 10),
             errorPlan: nil,
-            inheritsCallerIsolation: false
+            inheritsCallerIsolation: false,
+            witnessMethod: false
         )
         let values =
             (1...10).map { CallStorage(Int64($0)) } + (1...10).map { CallStorage(Double($0) / 2) }

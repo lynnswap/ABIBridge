@@ -50,6 +50,118 @@ extension ThrowingCounter: ABIBridgeSwiftValue {
     public static var swiftABIType: NativeType { .int64 }
 }
 
+@Suite(.serialized)
+struct SwiftThrowingWitnessTests {
+    private func resolveAsyncWitness() async throws -> NativeSwiftMethod<
+        @concurrent (ErrorLifetimeToken, Bool) async throws(LargeFailure) -> Int64
+    > {
+        let type = try await ABIRuntime.shared.resolve(
+            .swift(.type("ManagedSwiftFixtures.ThrowingCounter", as: ThrowingCounter.self))
+        )
+        return try await type.resolve(
+            .swift(
+                .method(
+                    "ManagedSwiftFixtures.ThrowingCounterWitness.asyncLargeResult(_:_:)",
+                    as: (@concurrent (ErrorLifetimeToken, Bool) async throws(LargeFailure) -> Int64)
+                        .self
+                )
+            )
+        )
+    }
+
+    private func resolveSyncGenericWitness() async throws -> NativeSwiftMethod<
+        (LargeFailure, Bool) throws(LargeFailure) -> Int64
+    > {
+        let type = try await ABIRuntime.shared.resolve(
+            .swift(.type("ManagedSwiftFixtures.ThrowingCounter", as: ThrowingCounter.self))
+        )
+        return try await type.resolve(
+            .swift(
+                .method(
+                    "ManagedSwiftFixtures.ThrowingCounterWitness.syncResult(_:_:)",
+                    as: ((LargeFailure, Bool) throws(LargeFailure) -> Int64).self,
+                    genericArguments: [.type(LargeFailure.self)]
+                )
+            )
+        )
+    }
+
+    private func expectLargeFailure(_ error: any Error, token: ErrorLifetimeToken) throws {
+        let failure = try #require(error as? LargeFailure)
+        #expect(failure.token === token)
+        #expect([failure.a, failure.b, failure.c, failure.d] == [1, 2, 3, 4])
+    }
+
+    @Test func asyncWitnessReturnsIndirectTypedError() async throws {
+        let method = try await resolveAsyncWitness()
+        let receiver = ThrowingCounter(42)
+        let token = ErrorLifetimeToken()
+        do {
+            _ = try unsafe await method.unsafeInvoke(on: receiver, token, true)
+            Issue.record("Expected the native witness to throw")
+        } catch let error as NativeSwiftError {
+            try error.withUnderlyingError { try expectLargeFailure($0, token: token) }
+        }
+        #expect(try unsafe await method.unsafeInvoke(on: receiver, token, false) == 42)
+    }
+
+    @Test func syncGenericWitnessReturnsIndirectTypedError() async throws {
+        let method = try await resolveSyncGenericWitness()
+        let receiver = ThrowingCounter(42)
+        let token = ErrorLifetimeToken()
+        let failure = LargeFailure(token)
+        let error = try nativeFailure {
+            try unsafe method.unsafeInvoke(on: receiver, failure, true)
+        }
+        try error.withUnderlyingError { try expectLargeFailure($0, token: token) }
+        #expect(try unsafe method.unsafeInvoke(on: receiver, failure, false) == 42)
+    }
+
+    @Test func asyncWitnessHookReturnsIndirectTypedError() async throws {
+        let method = try await resolveAsyncWitness()
+        let token = ErrorLifetimeToken()
+        let hook = try unsafe await method.hookVirtualCalls(onFailure: { Issue.record($0) }) {
+            call,
+            _,
+            fail in
+            if fail { throw LargeFailure(token) }
+            return try await call.proceed(token, false) + 1
+        }
+        defer { hook.invalidate() }
+        let receiver = ThrowingCounter(42)
+        do {
+            _ = try await invokeAsyncThrowingWitness(receiver, ErrorLifetimeToken(), true)
+            Issue.record("Expected the async witness hook to throw")
+        } catch {
+            try expectLargeFailure(error, token: token)
+        }
+        #expect(try await invokeAsyncThrowingWitness(receiver, token, false) == 43)
+    }
+
+    @Test func syncWitnessHookReturnsIndirectTypedError() async throws {
+        let method = try await resolveSyncGenericWitness()
+        let token = ErrorLifetimeToken()
+        let failure = LargeFailure(token)
+        let hook = try unsafe await method.hookVirtualCalls(onFailure: { Issue.record($0) }) {
+            call,
+            failure,
+            fail in
+            if fail { throw LargeFailure(token) }
+            return try call.proceed(failure, false) + 1
+        }
+        defer { hook.invalidate() }
+        let receiver = ThrowingCounter(42)
+        do {
+            // The native witness would throw the input, which carries a different token.
+            _ = try invokeSyncThrowingWitness(receiver, LargeFailure(ErrorLifetimeToken()), true)
+            Issue.record("Expected the synchronous witness hook to throw")
+        } catch {
+            try expectLargeFailure(error, token: token)
+        }
+        #expect(try invokeSyncThrowingWitness(receiver, failure, false) == 43)
+    }
+}
+
 struct SwiftThrowingInvocationTests {
     @Test func mutationWritesBackEvenWhenNativeCodeThrows() async throws {
         let type = try await ABIRuntime.shared.resolve(
