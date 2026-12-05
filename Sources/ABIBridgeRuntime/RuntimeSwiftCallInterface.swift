@@ -30,13 +30,15 @@ package final class RuntimeSwiftCallInterface: @unchecked Sendable {
     package init(
         result: RuntimeValueType,
         parameters: [RuntimeValueType],
-        errorPlan: RuntimeErrorConvention? = nil
+        errorPlan: RuntimeErrorConvention? = nil,
+        witnessMethod: Bool = false
     ) throws {
         key = RuntimeCallInterfaceKey(
             result: result,
             parameters: parameters,
             error: errorPlan?.type,
-            typedError: errorPlan?.isTyped ?? false
+            typedError: errorPlan?.isTyped ?? false,
+            witnessMethod: witnessMethod
         )
         let handles: [OpaquePointer?] = parameters.map(\.handle)
         var failure: OpaquePointer?
@@ -49,6 +51,7 @@ package final class RuntimeSwiftCallInterface: @unchecked Sendable {
                         handles.count,
                         errorPlan.type.handle,
                         errorPlan.isTyped,
+                        witnessMethod,
                         &failure
                     )
                 }
@@ -74,20 +77,23 @@ extension RuntimeSwiftCallInterface {
     package static func cached(
         result: RuntimeValueType,
         parameters: [RuntimeValueType],
-        errorPlan: RuntimeErrorConvention? = nil
+        errorPlan: RuntimeErrorConvention? = nil,
+        witnessMethod: Bool = false
     ) throws -> RuntimeSwiftCallInterface {
         try cache.interface(
             for: RuntimeCallInterfaceKey(
                 result: result,
                 parameters: parameters,
                 error: errorPlan?.type,
-                typedError: errorPlan?.isTyped ?? false
+                typedError: errorPlan?.isTyped ?? false,
+                witnessMethod: witnessMethod
             )
         ) {
             try RuntimeSwiftCallInterface(
                 result: result,
                 parameters: parameters,
-                errorPlan: errorPlan
+                errorPlan: errorPlan,
+                witnessMethod: witnessMethod
             )
         }
     }

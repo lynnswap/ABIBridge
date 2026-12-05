@@ -266,9 +266,10 @@ ABISwiftCallInterface *ABICreateSwiftCallInterface(
     const ABIValueType *result, const ABIValueType *const *parameters,
     size_t count, ABIResolutionFailure **error);
 /// Prepares synchronous throwing invocation. Untyped errors use a pointer-sized owned Swift error reference; typed errors use their declared value layout.
+/// Witness methods end their parameter list with Self metadata and its witness table.
 ABISwiftCallInterface *ABICreateSwiftThrowingCallInterface(
     const ABIValueType *result, const ABIValueType *const *parameters, size_t count,
-    const ABIValueType *errorResult, bool typedError, ABIResolutionFailure **error);
+    const ABIValueType *errorResult, bool typedError, bool witnessMethod, ABIResolutionFailure **error);
 void ABIReleaseSwiftCallInterface(ABISwiftCallInterface *interface);
 /// Whether a fixed value uses indirect Swift parameter/result storage.
 bool ABISwiftValueIsIndirect(const ABIValueType *type);
@@ -306,7 +307,7 @@ typedef struct ABISwiftAsyncInvocation ABISwiftAsyncInvocation;
 ABISwiftAsyncCallInterface *ABICreateSwiftAsyncCallInterface(
     const ABIValueType *result, const ABIValueType *const *parameters, size_t count,
     const ABIValueType *errorResult, bool typedError, bool inheritsCallerIsolation,
-    ABIResolutionFailure **error);
+    bool witnessMethod, ABIResolutionFailure **error);
 void ABIReleaseSwiftAsyncCallInterface(ABISwiftAsyncCallInterface *interface);
 
 /// Buffers and code must remain live until the compiler-driven async bridge completes.

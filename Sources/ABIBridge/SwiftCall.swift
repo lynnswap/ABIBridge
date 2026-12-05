@@ -66,7 +66,8 @@ final class SwiftCall: Sendable {
             interface = try SwiftCallInterface.cached(
                 result: values.result.type,
                 parameters: types,
-                errorPlan: errorPlan
+                errorPlan: errorPlan,
+                witnessMethod: generic?.isWitnessMethod == true
             )
         }
         hasTrailingValue = trailingType != nil

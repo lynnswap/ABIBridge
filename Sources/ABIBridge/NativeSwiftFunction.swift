@@ -43,20 +43,25 @@ func swiftNativeTypeName(_ type: Any.Type) throws -> String {
 final class SwiftCallInterface: @unchecked Sendable {
     let runtime: RuntimeSwiftCallInterface
     var handle: OpaquePointer { runtime.handle }
-    init(_ runtime: RuntimeSwiftCallInterface) { self.runtime = runtime }
 
     func closureEntry() throws -> SwiftClosureCallbackOwner {
         try SwiftClosureCallbackOwner(interface: self)
     }
 
-    init(result: CValueType, parameters: [CValueType], errorPlan: SwiftErrorPlan? = nil) throws {
+    init(
+        result: CValueType,
+        parameters: [CValueType],
+        errorPlan: SwiftErrorPlan? = nil,
+        witnessMethod: Bool = false
+    ) throws {
         runtime = try withRuntimeErrors {
             try RuntimeSwiftCallInterface.cached(
                 result: result.runtime,
                 parameters: parameters.map(\.runtime),
                 errorPlan: errorPlan.map {
                     RuntimeErrorConvention(type: $0.type.runtime, isTyped: $0.isTyped)
-                }
+                },
+                witnessMethod: witnessMethod
             )
         }
     }
@@ -66,19 +71,15 @@ extension SwiftCallInterface {
     static func cached(
         result: CValueType,
         parameters: [CValueType],
-        errorPlan: SwiftErrorPlan? = nil
+        errorPlan: SwiftErrorPlan? = nil,
+        witnessMethod: Bool = false
     ) throws -> SwiftCallInterface {
-        try withRuntimeErrors {
-            SwiftCallInterface(
-                try RuntimeSwiftCallInterface.cached(
-                    result: result.runtime,
-                    parameters: parameters.map(\.runtime),
-                    errorPlan: errorPlan.map {
-                        RuntimeErrorConvention(type: $0.type.runtime, isTyped: $0.isTyped)
-                    }
-                )
-            )
-        }
+        try SwiftCallInterface(
+            result: result,
+            parameters: parameters,
+            errorPlan: errorPlan,
+            witnessMethod: witnessMethod
+        )
     }
 }
 
