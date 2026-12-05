@@ -15,6 +15,25 @@ def parameters(declaration):
     return declaration.split('"(', 1)[1].rsplit(')', 1)[0].split(', ')
 
 
+def async_completions(ir):
+    # Swift loads the parent continuation from the second field of the async
+    # context header. Calls into a callee can also be musttail and use swiftself.
+    local = r'%[-.\w]+'
+    resume_slot = rf'^  ({local}) = getelementptr inbounds (?:nuw )?<{{ ptr, ptr }}>, ptr {local}, i32 0, i32 1$'
+    load = rf'^  ({local}) = load ptr, ptr ({local}),'
+    authenticate = rf'^  ({local}) = (?:ptrtoint ptr|call i64 @llvm\.ptrauth\.auth\(i64|inttoptr i64) ({local})(?=[ ,)]|$)'
+    tail_call = rf'^  (musttail call swifttailcc void ({local})\(.*)$'
+    completions = []
+    for body in re.findall(r'^define [^\n]*\{\n(.*?)^}', ir, re.M | re.S):
+        slots = set(re.findall(resume_slot, body, re.M))
+        resumes = {result for result, source in re.findall(load, body, re.M) if source in slots}
+        for result, source in re.findall(authenticate, body, re.M):
+            if source in resumes:
+                resumes.add(result)
+        completions.extend(call for call, callee in re.findall(tail_call, body, re.M) if callee in resumes)
+    return completions
+
+
 def main():
     root = Path(__file__).resolve().parent.parent
     output = root / '.build/swift-async-codegen'
@@ -70,12 +89,13 @@ def main():
         indirect = parameters(declarations['asyncBothIndirect'])
         if 'swiftasync' in indirect[0] or 'sret' in indirect[0] or 'swiftasync' not in indirect[1] or indirect[-1] != 'ptr':
             raise RuntimeError(f'{target}: async indirect result/error parameters changed')
-        returns = [line.strip() for line in text.splitlines()
-                   if 'musttail call swifttailcc void %' in line and 'swiftself' in line]
-        if not any(f'inttoptr ({word} 1 to ptr)' in line for line in returns):
+        returns = async_completions(text)
+        for call in returns:
+            if 'swifterror' in call.split():
+                raise RuntimeError(f'{target}: async completion must not use the synchronous error register: {call}')
+        error_completions = [call for call in returns if 'swiftself' in call.split()]
+        if not any(f'swiftself inttoptr ({word} 1 to ptr)' in call for call in error_completions):
             raise RuntimeError(f'{target}: missing typed-error completion indicator')
-        if any('swifterror' in line for line in returns):
-            raise RuntimeError(f'{target}: async completion must not use the synchronous error register')
         if not all(name in caller for name in ['swift_task_alloc', 'swift_task_dealloc']):
             raise RuntimeError(f'{target}: missing task-context allocation evidence')
         if 'arm64e' in target and not all(name in text for name in ['llvm.ptrauth.sign', 'llvm.ptrauth.auth']):
@@ -95,7 +115,7 @@ def main():
             if 'i32 2, i64 ptrtoint' not in signed or f'i64 {flags >> 16} }}' not in signed:
                 raise RuntimeError(f'{target}: async method descriptor data authentication changed')
         reports.append({'target': target, 'declarations': declarations,
-                        'contextSizes': context_sizes, 'errorCompletions': returns[:8],
+                        'contextSizes': context_sizes, 'errorCompletions': error_completions[:8],
                         'asyncVirtualFlags': flags, 'asyncVirtualMetadata': metadata})
     report = {'compiler': run('xcrun', 'swiftc', '--version').strip(),
               'runtimeTested': False, 'targets': reports}
