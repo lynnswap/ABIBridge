@@ -46,7 +46,7 @@ package struct OriginalImageMetadata {
     }
 
     package func openReadHandle() throws -> FileHandle {
-        let handle = try FileHandle(forReadingFrom: file.url)
+        let handle = try FileHandle(forReadingFrom: URL(fileURLWithPath: image.path))
         let header = try Self.read(mach_header.self, from: handle, at: file.headerStartOffset)
         guard header.cputype == file.header.layout.cputype,
             header.cpusubtype == file.header.layout.cpusubtype,

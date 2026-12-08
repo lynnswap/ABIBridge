@@ -6,6 +6,22 @@ import Testing
 
 @Suite(.serialized)
 struct SynchronousSwiftLookupTests {
+    @Test func unavailableSystemMemberThrowsFromPreparation() async throws {
+        let runtime = ABIRuntime()
+        let string = try runtime.resolveAndWait(.swift(.type("Swift.String")))
+        let name = "missingABIBridgeTestProperty"
+        await #expect {
+            try await runtime.prepare { _ in
+                _ = try string.resolveAndWait(.swift(.staticGetter(name, as: (() -> Int).self)))
+            }
+        } throws: { error in
+            guard case ABIResolutionError.declarationNotFound(let declaration) = error else {
+                return false
+            }
+            return declaration.name.contains(name)
+        }
+    }
+
     @MainActor @Test(arguments: [false, true])
     func swiftMemberDemandDoesNotWaitForTheEntireTypedPreparation(
         asynchronous: Bool
