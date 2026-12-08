@@ -5,18 +5,31 @@ import MachOKit
 package final class SharedCacheSymbols {
     private lazy var loadedCache = DyldCacheLoaded.current
     private lazy var fullCache = FullDyldCache.host
-    private lazy var filesByUUID: [UUID: MachOFile] = {
+    private lazy var textAddressesByUUID: [UUID: UInt64] = {
         guard let fullCache else { return [:] }
-        var files: [UUID: MachOFile] = [:]
-        for file in fullCache.machOFiles() {
+        var addresses: [UUID: UInt64] = [:]
+        let files = fullCache.machOFiles().makeIterator()
+        // A MachOFile retains its cache file. Drain temporary file and load-command
+        // objects per image so the index retains only the addresses used by capture.
+        while autoreleasepool(invoking: {
+            guard let file = files.next() else { return false }
+            var uuid: UUID?
+            var address: UInt64?
             for command in file.loadCommands {
-                if case .uuid(let uuid) = command, files[uuid.uuid] == nil {
-                    files[uuid.uuid] = file
+                switch command {
+                case .uuid(let identifier): uuid = identifier.uuid
+                case .segment64(let segment) where segment.segmentName == "__TEXT":
+                    address = UInt64(exactly: segment.virtualMemoryAddress)
+                default: continue
+                }
+                if let uuid, let address {
+                    if addresses[uuid] == nil { addresses[uuid] = address }
                     break
                 }
             }
-        }
-        return files
+            return true
+        }) {}
+        return addresses
     }()
     private var filesByCache: [UUID: [SymbolFile]] = [:]
     private var rangesByTable: [UUID: [UInt64: Range<Int>]] = [:]
@@ -126,12 +139,14 @@ package final class SharedCacheSymbols {
             }
         case .file:
             if let cache = fullCache, let expectedUUID = image.identity.uuid,
-                let file = filesByUUID[expectedUUID],
-                let fileText = file.segments64.first(where: { $0.segmentName == "__TEXT" }),
-                UInt64(fileText.virtualMemoryAddress) >= cache.mainCacheHeader.sharedRegionStart
+                let textAddress = fileTextAddress(
+                    for: expectedUUID,
+                    loadedAddress: UInt64(text.virtualMemoryAddress),
+                    in: cache
+                ),
+                textAddress >= cache.mainCacheHeader.sharedRegionStart
             {
-                let offset =
-                    UInt64(fileText.virtualMemoryAddress) - cache.mainCacheHeader.sharedRegionStart
+                let offset = textAddress - cache.mainCacheHeader.sharedRegionStart
                 if let info = cache.localSymbolsInfo, let symbols = info.symbols64(in: cache),
                     let range = localRange(
                         offset,
@@ -159,6 +174,21 @@ package final class SharedCacheSymbols {
             readers: readers,
             imageIdentity: image.identity
         )
+    }
+
+    private func fileTextAddress(
+        for imageUUID: UUID,
+        loadedAddress: UInt64,
+        in cache: FullDyldCache
+    )
+        -> UInt64?
+    {
+        // A matching cache UUID identifies the same image layout on disk and in memory.
+        // The loaded segment already contains its unslid address.
+        if loadedCache?.mainCacheHeader.uuid == cache.mainCacheHeader.uuid {
+            return loadedAddress
+        }
+        return textAddressesByUUID[imageUUID]
     }
 
     private func localRange(
