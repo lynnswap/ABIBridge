@@ -72,12 +72,21 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      macos_only: ${{ steps.coverage.outputs.macos_only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Test the dispatching automation, including for older release targets.
-          ref: ${{ github.workflow_sha }}
+          ref: ${{ github.event_name == 'pull_request' && github.sha || github.workflow_sha }}
+          fetch-depth: 2
           persist-credentials: false
+      - name: Select pull request coverage
+        id: coverage
+        if: github.event_name == 'pull_request' && !inputs.revision
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci_platforms.py "$BASE_SHA" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
 
   runtime-tests:
@@ -212,8 +221,8 @@ jobs:
 
   platform-builds:
     name: Apple device SDK builds (${{ matrix.platforms }}, Xcode 27.0)
-    needs: prior-validation
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' }}
+    needs: [prior-validation, release-tests]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' && needs.release-tests.outputs.macos_only != 'true' }}
     runs-on: xcode-27
     timeout-minutes: 40
     env:
@@ -268,8 +277,8 @@ jobs:
 
   simulator-tests:
     name: iOS Simulator (Xcode 27.0)
-    needs: prior-validation
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' }}
+    needs: [prior-validation, release-tests]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' && needs.release-tests.outputs.macos_only != 'true' }}
     runs-on: xcode-27
     timeout-minutes: 40
     env:
@@ -313,8 +322,17 @@ jobs:
 
   validated-tree:
     name: Record the validated tree
-    needs: [release-tests, runtime-tests, consumer-tests, public-api-tests, platform-builds, simulator-tests]
-    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    needs: [prior-validation, release-tests, runtime-tests, consumer-tests, public-api-tests, platform-builds, simulator-tests]
+    # An intentional platform skip still validates the PR. Never publish
+    # a record if a required job failed, was cancelled, or did not run.
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && github.event.action != 'closed' &&
+          needs.prior-validation.result == 'success' && needs.release-tests.result == 'success' &&
+          needs.runtime-tests.result == 'success' && needs.consumer-tests.result == 'success' &&
+          needs.public-api-tests.result == 'success' &&
+          ((needs.platform-builds.result == 'success' && needs.simulator-tests.result == 'success') ||
+           (needs.release-tests.outputs.macos_only == 'true' &&
+            needs.platform-builds.result == 'skipped' && needs.simulator-tests.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

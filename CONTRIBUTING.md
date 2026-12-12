@@ -159,26 +159,26 @@ Older `actionlint` versions do not recognize GitHub's [official `xcode-27` runne
 
 ## What CI runs
 
-[CI](.github/workflows/ci.yml) uses six macOS jobs, each sized to take about ten minutes:
+[CI](.github/workflows/ci.yml) runs three macOS jobs for every pull request. It adds two device SDK builds and one iOS Simulator job when the change can affect other platforms. All six jobs use Xcode 27.0 on `xcode-27`.
 
-| Job | Xcode | Runner | Checks |
-| --- | --- | --- | --- |
-| Runtime and compiler codegen | 27.0 | `xcode-27` | macOS Core and Runtime, then the compiler codegen checks |
-| Consumers | 27.0 | `xcode-27` | Focused external consumers, then the SwiftUI consumer |
-| Public API | 27.0 | `xcode-27` | Manifest and whitespace checks, then the public API suite in four processes |
-| iOS and tvOS SDKs | 27.0 | `xcode-27` | Both products for iOS and tvOS; Release build of the arm64 validation app for iOS |
-| visionOS and watchOS SDKs | 27.0 | `xcode-27` | Both products for visionOS and watchOS |
-| iOS Simulator | 27.0 | `xcode-27` | iOS Simulator Core and Runtime |
+| Job | Coverage | Checks |
+| --- | --- | --- |
+| Runtime and compiler codegen | Every PR | macOS Core and Runtime tests and compiler probes for arm64, arm64e and arm64_32 |
+| Consumers | Every PR | Focused external consumers and the SwiftUI consumer |
+| Public API | Every PR | Manifest and whitespace checks and the public API suite in four processes |
+| iOS and tvOS SDKs | Full | Both products for iOS and tvOS and a Release build of the arm64 validation app for iOS |
+| visionOS and watchOS SDKs | Full | Both products for visionOS and watchOS |
+| iOS Simulator | Full | Core and Runtime tests |
 
-The jobs run independently. Package and SDK builds reuse one build directory within each job; focused and SwiftUI consumers share a separate consumer build directory. Release and CI automation tests run in a separate Linux job.
+The Linux automation job compares the proposed merge with the PR base. [The selection script](scripts/ci_platforms.py) limits the three-job run to documentation, selected Swift API and lookup files, and host-side tests and tools. Changes to ABI handling, assembly, platform conditions, shared fixtures, package configuration or the workflow itself trigger all six jobs. Unclassified paths and unavailable comparisons also get full coverage.
 
-A run on `main` skips the macOS jobs when a pull request's run already validated the same tree, which is the case after merging an up-to-date pull request with a merge commit.
+Manual CI runs and release validation always run all six jobs. A push to `main` reuses a successful PR run for the same merge tree and head commit. Without that record, it runs all six jobs.
 
 Timing loops, stress tests, full external consumer combinations, and architecture probes run locally.
 
 The matrix checks metadata, calling conventions, image loading, and compiler workarounds in generic public entry points. The `xcode-27` runner uses macOS 27 and is in public preview. Device pointer authentication requires execution on matching hardware.
 
-Independent checks continue after failures. CI keeps failed package and Simulator test logs and `.xcresult` bundles for seven days. Pull requests and releases require every CI job to succeed; closing a pull request cancels its superseded validation. Older release targets without the runtime target use their original package and consumer suites. DocC builds run separately with Xcode 27.0 when `main` changes.
+Independent checks continue after failures. CI keeps failed package and Simulator test logs and `.xcresult` bundles for seven days. All selected jobs must succeed. Closing a pull request cancels its superseded validation. Older release targets without the runtime target use their original package and consumer suites. DocC builds run separately with Xcode 27.0 when `main` changes.
 
 See [Runtime boundaries and CI coverage](Docs/RuntimeArchitecture.md) for module responsibilities, ownership, and the test contracts behind this split.
 
