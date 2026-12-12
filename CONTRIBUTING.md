@@ -4,10 +4,10 @@ Use an Apple silicon Mac with Xcode and Swift 6.4 or later. Create a topic branc
 
 ## Select Xcode
 
-CI uses Xcode 27.0. To choose an installed version for your shell, set `DEVELOPER_DIR` and confirm the toolchain:
+CI and DocC use Xcode 27.3. Until all [hosted runners](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) include it, jobs use 27.2 when 27.3 is absent and log the selected version. To choose an installed version for your shell, set `DEVELOPER_DIR` and confirm the toolchain:
 
 ```sh
-export DEVELOPER_DIR=/Applications/Xcode_27.app/Contents/Developer
+export DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer
 xcodebuild -version
 xcrun swift --version
 ```
@@ -103,10 +103,10 @@ Inferred struct and enum conventions depend on a checked-in list of the SDK's `@
 
 ```sh
 python3 scripts/generate-swift-self-addressable-types.py \
-  --developer-dir /Applications/Xcode_27.app/Contents/Developer
+  --developer-dir /Applications/Xcode_27.3.app/Contents/Developer
 ```
 
-For the subset used by CI, run `bash scripts/test-native-consumer.sh focused` and `bash scripts/test-codegen.sh`. The focused mode checks external headers, optimized C linkage, and compiler-sensitive Swift entry points. CI runs both with Xcode 27.0. `bash scripts/test-native-consumer.sh swiftui` runs the public SwiftUI consumer and its contract check. Set `ABI_CONSUMER_BUILD_DIR` to choose a separate build directory for another toolchain.
+For the subset used by CI, run `bash scripts/test-native-consumer.sh focused` and `bash scripts/test-codegen.sh`. The focused mode checks external headers, optimized C linkage, and compiler-sensitive Swift entry points. `bash scripts/test-native-consumer.sh swiftui` runs the public SwiftUI consumer and its contract check. Set `ABI_CONSUMER_BUILD_DIR` to choose a separate build directory for another toolchain.
 
 Run the architecture fixtures and the trampoline comparison when changing ABI handling:
 
@@ -159,7 +159,7 @@ Older `actionlint` versions do not recognize GitHub's [official `xcode-27` runne
 
 ## What CI runs
 
-[CI](.github/workflows/ci.yml) runs three macOS jobs for every pull request. It adds two device SDK builds and one iOS Simulator job when the change can affect other platforms. All six jobs use Xcode 27.0 on `xcode-27`.
+[CI](.github/workflows/ci.yml) runs three macOS jobs for every pull request. It adds two device SDK builds and one iOS Simulator job when the change can affect other platforms. All six jobs run on `xcode-27`.
 
 | Job | Coverage | Checks |
 | --- | --- | --- |
@@ -176,9 +176,9 @@ Manual CI runs and release validation always run all six jobs. A push to `main` 
 
 Timing loops, stress tests, full external consumer combinations, and architecture probes run locally.
 
-The matrix checks metadata, calling conventions, image loading, and compiler workarounds in generic public entry points. The `xcode-27` runner uses macOS 27 and is in public preview. Device pointer authentication requires execution on matching hardware.
+The matrix checks metadata, calling conventions, image loading, and compiler workarounds in generic public entry points. The `xcode-27` runner uses macOS 27. Device pointer authentication requires execution on matching hardware.
 
-Independent checks continue after failures. CI keeps failed package and Simulator test logs and `.xcresult` bundles for seven days. All selected jobs must succeed. Closing a pull request cancels its superseded validation. Older release targets without the runtime target use their original package and consumer suites. DocC builds run separately with Xcode 27.0 when `main` changes.
+Independent checks continue after failures. CI keeps failed package and Simulator test logs and `.xcresult` bundles for seven days. All selected jobs must succeed. Closing a pull request cancels its superseded validation. Older release targets without the runtime target use their original package and consumer suites. DocC builds run separately when `main` changes.
 
 See [Runtime boundaries and CI coverage](Docs/RuntimeArchitecture.md) for module responsibilities, ownership, and the test contracts behind this split.
 

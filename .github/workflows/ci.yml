@@ -90,24 +90,35 @@ jobs:
       - run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
 
   runtime-tests:
-    name: Runtime and compiler codegen (Xcode 27.0)
+    name: Runtime and compiler codegen (Xcode 27)
     needs: prior-validation
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' }}
     runs-on: xcode-27
     timeout-minutes: 30
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
           fetch-depth: 2
-      - name: Show toolchain
+      - &select-xcode
+        name: Select Xcode
         run: |
+          # The hosted image can lag behind Xcode releases.
+          version=27.3
+          if [[ ! -d "/Applications/Xcode_${version}.app/Contents/Developer" ]]; then
+            echo "::notice::Xcode 27.3 is unavailable on this runner. Using 27.2."
+            version=27.2
+          fi
+          export DEVELOPER_DIR="/Applications/Xcode_${version}.app/Contents/Developer"
+          {
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR"
+            echo "XCODE_VERSION=$version"
+            echo "ABI_TEST_BUILD_DIR=$RUNNER_TEMP/DerivedData"
+            echo "ABI_CONSUMER_BUILD_DIR=$RUNNER_TEMP/NativeConsumer"
+          } >> "$GITHUB_ENV"
           xcodebuild -version
           xcrun swift --version
-          echo "ABI_TEST_BUILD_DIR=$RUNNER_TEMP/DerivedData" >> "$GITHUB_ENV"
       - name: Test Core and Runtime on macOS
         if: ${{ !cancelled() }}
         timeout-minutes: 25
@@ -129,31 +140,24 @@ jobs:
         if: always() && (failure() || cancelled())
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: runtime-tests-xcode-27.0-${{ github.run_attempt }}
+          name: runtime-tests-xcode-${{ env.XCODE_VERSION }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/DerivedData/Logs/Test
           if-no-files-found: warn
           retention-days: 7
 
   consumer-tests:
-    name: Consumers (Xcode 27.0)
+    name: Consumers (Xcode 27)
     needs: prior-validation
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' }}
     runs-on: xcode-27
     timeout-minutes: 40
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
           fetch-depth: 2
-      - name: Show toolchain
-        run: |
-          xcodebuild -version
-          xcrun swift --version
-          echo "ABI_TEST_BUILD_DIR=$RUNNER_TEMP/DerivedData" >> "$GITHUB_ENV"
-          echo "ABI_CONSUMER_BUILD_DIR=$RUNNER_TEMP/NativeConsumer" >> "$GITHUB_ENV"
+      - *select-xcode
       - name: Test public compiler boundaries and optimized native linkage
         if: ${{ !cancelled() }}
         timeout-minutes: 25
@@ -171,30 +175,24 @@ jobs:
         if: always() && (failure() || cancelled())
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: consumer-tests-xcode-27.0-${{ github.run_attempt }}
+          name: consumer-tests-xcode-${{ env.XCODE_VERSION }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/DerivedData/Logs/Test
           if-no-files-found: warn
           retention-days: 7
 
   public-api-tests:
-    name: Public API (Xcode 27.0)
+    name: Public API (Xcode 27)
     needs: prior-validation
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' }}
     runs-on: xcode-27
     timeout-minutes: 40
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
           fetch-depth: 2
-      - name: Show toolchain
-        run: |
-          xcodebuild -version
-          xcrun swift --version
-          echo "ABI_TEST_BUILD_DIR=$RUNNER_TEMP/DerivedData" >> "$GITHUB_ENV"
+      - *select-xcode
       - name: Check whitespace and manifest
         run: |
           git diff --check HEAD^ HEAD
@@ -214,19 +212,18 @@ jobs:
         if: always() && (failure() || cancelled())
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: api-tests-xcode-27.0-${{ github.run_attempt }}
+          name: api-tests-xcode-${{ env.XCODE_VERSION }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/DerivedData/Logs/Test
           if-no-files-found: warn
           retention-days: 7
 
   platform-builds:
-    name: Apple device SDK builds (${{ matrix.platforms }}, Xcode 27.0)
+    name: Apple device SDK builds (${{ matrix.platforms }}, Xcode 27)
     needs: [prior-validation, release-tests]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' && needs.release-tests.outputs.macos_only != 'true' }}
     runs-on: xcode-27
     timeout-minutes: 40
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
       ABI_DEVICE_PLATFORMS: ${{ matrix.platforms }}
     strategy:
       fail-fast: false
@@ -237,10 +234,7 @@ jobs:
         with:
           ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
-      - name: Show toolchain
-        run: |
-          xcodebuild -version
-          xcrun swift --version
+      - *select-xcode
       - name: Build Apple platforms
         if: ${{ !cancelled() }}
         timeout-minutes: 35
@@ -276,22 +270,17 @@ jobs:
           exit "$task_status"
 
   simulator-tests:
-    name: iOS Simulator (Xcode 27.0)
+    name: iOS Simulator (Xcode 27)
     needs: [prior-validation, release-tests]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' && needs.release-tests.outputs.macos_only != 'true' }}
     runs-on: xcode-27
     timeout-minutes: 40
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
-      - name: Show toolchain
-        run: |
-          xcodebuild -version
-          xcrun swift --version
+      - *select-xcode
       - name: Test Core and Runtime on iOS Simulator
         if: ${{ !cancelled() && hashFiles('scripts/test-simulators.py') != '' }}
         timeout-minutes: 35
@@ -313,7 +302,7 @@ jobs:
         if: always() && (failure() || cancelled())
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: simulator-tests-xcode-27.0-${{ github.run_attempt }}
+          name: simulator-tests-xcode-${{ env.XCODE_VERSION }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/SimulatorResults
             ${{ runner.temp }}/DerivedData/Logs/Test
