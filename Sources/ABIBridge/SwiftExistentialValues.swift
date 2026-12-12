@@ -4,22 +4,6 @@ import ABIBridgeCore.Backend
 import ObjectiveC
 import Synchronization
 
-typealias SwiftExtendedExistentialShapeLayout = RuntimeExtendedExistentialShapeLayout
-
-// Simple existential metadata has a kind word followed by 32-bit flags.
-// Extended shapes preserve their constraint signature and container convention.
-// https://github.com/swiftlang/swift/blob/swift-6.3-RELEASE/include/swift/ABI/Metadata.h
-typealias SwiftExistentialRepresentation = RuntimeExistentialRepresentation
-
-extension RuntimeExistentialRepresentation {
-    func valueType<Value>(for type: Value.Type) throws -> CValueType {
-        CValueType(try runtimeValueType(for: type))
-    }
-}
-
-/// Concrete classes and Objective-C-compatible existentials satisfy Swift's object constraints. A Swift protocol existential with witness tables does not itself satisfy an AnyObject generic parameter.
-typealias SwiftObjectType = RuntimeObjectType
-
 /// Uses the provider's generalized shape when the caller has no concrete existential metadata. The descriptor owns the signature and witness order.
 struct SwiftExtendedExistentialMetadata {
     /// The generalized type expression and the identities of its arguments,

@@ -1,6 +1,7 @@
 import ABIBridgeCore
 import ABIBridgeCore.Backend
 
+// The backend finalizes the layout before publication and retains the nested field types.
 package final class RuntimeValueType: @unchecked Sendable {
     package let handle: OpaquePointer
     package let size: Int

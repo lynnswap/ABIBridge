@@ -40,7 +40,7 @@ public struct NativeSwiftMethod<Signature>: Sendable {
         }
     }
 
-    func capturing(_ implementation: SwiftImplementation) -> Self {
+    func capturing(_ implementation: RuntimeImplementation) -> Self {
         var result = self
         result.entry.implementation = implementation
         return result

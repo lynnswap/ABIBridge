@@ -661,13 +661,13 @@ public final class NativeSwiftType: Sendable, Hashable {
         formalSelf: SwiftValueSchema?
     ) throws {
         let own = try SwiftValueSchema(host: representation, position: .receiver).type
-        let host: CValueType
-        let declared: CValueType
+        let host: RuntimeValueType
+        let declared: RuntimeValueType
         if let formalSelf {
             declared = formalSelf.type
             host =
                 withExtendedLifetime(declared, { ABISwiftValueIsIndirect(declared.handle) })
-                ? try CValueType(indirectSwiftSize: own.size, alignment: own.alignment) : own
+                ? try RuntimeValueType(indirectSwiftSize: own.size, alignment: own.alignment) : own
         } else if let schema = try? SwiftValueSchema(host: metadata, position: .receiver) {
             declared = schema.type
             host = own

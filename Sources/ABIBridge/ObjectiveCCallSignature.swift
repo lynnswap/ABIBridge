@@ -102,9 +102,9 @@ struct ObjCCallSignature<Result, each Argument>: Sendable {
         }
     }
 
-    var variadicInterface: CCallInterface? { direct?.variadicInterface }
+    var variadicInterface: RuntimeCCallInterface? { direct?.variadicInterface }
 
-    func callInterface() throws -> CCallInterface {
+    func callInterface() throws -> RuntimeCCallInterface {
         if let direct { return try direct.callInterface() }
         if let nilResult { return try nilResult.callInterface() }
         return try falseResult!.callInterface()

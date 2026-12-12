@@ -1,6 +1,7 @@
 import ABIBridgeCore
 import ABIBridgeCore.Backend
 
+// Concurrent calls share the prepared interface and supply their own argument and result storage.
 package final class RuntimeCCallInterface: @unchecked Sendable {
     package let handle: OpaquePointer
 

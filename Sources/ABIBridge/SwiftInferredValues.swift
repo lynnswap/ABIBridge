@@ -87,16 +87,19 @@ enum SwiftInferredValue {
     }
 
     enum Convention: Sendable {
-        case loadable(CValueType)
+        case loadable(RuntimeValueType)
         case addressOnly
         /// The evidence does not decide whether the value is resilient or
         /// address-only. `frozen` is its lowering if it and every value it
         /// stores were frozen.
-        case undecided(frozen: CValueType, missing: String)
+        case undecided(frozen: RuntimeValueType, missing: String)
     }
 
     /// The storage of a value of `metadata` at `position`.
-    static func layout(of metadata: Any.Type, position: SwiftValuePosition) throws -> CValueType {
+    static func layout(
+        of metadata: Any.Type,
+        position: SwiftValuePosition
+    ) throws -> RuntimeValueType {
         let convention: Convention
         do throws(InferenceFailure) {
             convention = try classification(of: metadata).convention
@@ -130,7 +133,7 @@ enum SwiftInferredValue {
         if let optional = type as? any NativeOptionalValue.Type {
             return lowersByInference(optional.wrappedType)
         }
-        if let tuple = SwiftTupleMetadata(type) {
+        if let tuple = RuntimeTupleMetadata(type) {
             return tuple.elements.contains { lowersByInference($0.type) }
         }
         func infers<Value>(_: Value.Type) -> Bool { SwiftValueSchema.infersLayout(Value.self) }
@@ -248,7 +251,7 @@ enum SwiftInferredValue {
         /// field with no bytes such as a thin metatype, whether a value in it
         /// is not POD, and whether a value in it masks the addressable-for-
         /// dependencies bit (``Classification/masksAddressability``).
-        case fixed(CValueType?, nonPOD: Bool, masksAddressability: Bool = false)
+        case fixed(RuntimeValueType?, nonPOD: Bool, masksAddressability: Bool = false)
     }
 
     // Value-witness flags (MetadataValues.h).
@@ -290,7 +293,7 @@ enum SwiftInferredValue {
         let module = ModuleContext(metadata)
         if info.isEnum, module.exportsEnumCases { return addressOnly }
         let fields = try readFields(of: metadata, info: info)
-        var parts: [CValueType?] = []
+        var parts: [RuntimeValueType?] = []
         var storesNonPOD = false
         var masking: Field?
         var unknownReferent: Field?
@@ -530,7 +533,7 @@ enum SwiftInferredValue {
                 try SwiftValueSchema.optionalStorage(
                     of: type,
                     wrapped: payload
-                        ?? CValueType(swiftAggregate: [], offsets: [], size: 0, alignment: 1),
+                        ?? RuntimeValueType(swiftAggregate: [], offsets: [], size: 0, alignment: 1),
                     wrappedType: wrapped
                 )
             }
@@ -538,12 +541,12 @@ enum SwiftInferredValue {
         case .tuple:
             return try tuplePart(type)
         case .metatype, .existentialMetatype, .extendedExistential:
-            guard let metatype = SwiftMetatypeMetadata(type) else { return try codecPart(type) }
+            guard let metatype = RuntimeMetatypeMetadata(type) else { return try codecPart(type) }
             // A field stores a concrete non-class metatype thin, in no bytes,
             // unless its declared type is generic.
             if metatype.isSingleton, !genericDependent { return .fixed(nil, nonPOD: false) }
-            func thick<Value>(_: Value.Type) throws -> CValueType {
-                try metatype.valueType(for: Value.self, thin: false)
+            func thick<Value>(_: Value.Type) throws -> RuntimeValueType {
+                try metatype.runtimeValueType(for: Value.self, thin: false)
             }
             return try .fixed(failing { try _openExistential(type, do: thick) }, nonPOD: false)
         case .opaque:
@@ -587,8 +590,8 @@ enum SwiftInferredValue {
         }
     }
 
-    private static func pointer() throws(InferenceFailure) -> CValueType {
-        try failing { try CValueType(scalar: ABIValuePointer) }
+    private static func pointer() throws(InferenceFailure) -> RuntimeValueType {
+        try failing { try RuntimeValueType(scalar: ABIValuePointer) }
     }
 
     /// Classes, existentials, and values with built-in representations keep
@@ -610,19 +613,24 @@ enum SwiftInferredValue {
     /// Thick Swift functions store an entry point and a context; blocks, thin
     /// functions, and C function pointers store one word.
     /// https://github.com/swiftlang/swift/blob/swift-6.3-RELEASE/include/swift/ABI/MetadataValues.h
-    private static func functionStorage(_ type: Any.Type) throws(InferenceFailure) -> CValueType {
+    private static func functionStorage(
+        _ type: Any.Type
+    ) throws(InferenceFailure) -> RuntimeValueType {
         let flags = unsafeBitCast(type, to: UnsafeRawPointer.self)
             .load(fromByteOffset: MemoryLayout<UInt>.size, as: UInt.self)
         return try failing {
-            let pointer = try CValueType(scalar: ABIValuePointer)
-            return flags >> 16 & 0xff == 0 ? try CValueType(fields: [pointer, pointer]) : pointer
+            let pointer = try RuntimeValueType(scalar: ABIValuePointer)
+            return flags >> 16 & 0xff == 0
+                ? try RuntimeValueType(fields: [pointer, pointer]) : pointer
         }
     }
 
     /// Builtin storage that stdlib structs such as `ObjectIdentifier` hold.
     /// Vectors, `FPIEEE16`, and integers wider than a word have no lowering
     /// here.
-    private static func builtinStorage(_ type: Any.Type) throws(InferenceFailure) -> CValueType {
+    private static func builtinStorage(
+        _ type: Any.Type
+    ) throws(InferenceFailure) -> RuntimeValueType {
         let name = _mangledTypeName(type) ?? String(reflecting: type)
         let scalar: Int? =
             switch name {
@@ -642,21 +650,21 @@ enum SwiftInferredValue {
                     "it stores \(String(reflecting: type)); SIMD vectors, Float16, and Int128 are not inferred"
             )
         }
-        return try failing { try CValueType(scalar: scalar) }
+        return try failing { try RuntimeValueType(scalar: scalar) }
     }
 
     /// A tuple field is one formal value at its tuple metadata offsets.
     /// Inside a nominal type, a thin metatype element takes no bytes while the
     /// tuple metadata gives it a word, so those tuples are not inferred.
     private static func tuplePart(_ type: Any.Type) throws(InferenceFailure) -> Part {
-        let tuple = SwiftTupleMetadata(type)!
-        guard !tuple.elements.contains(where: { SwiftMetatypeMetadata($0.type) != nil }) else {
+        let tuple = RuntimeTupleMetadata(type)!
+        guard !tuple.elements.contains(where: { RuntimeMetatypeMetadata($0.type) != nil }) else {
             throw InferenceFailure(
                 unsupported: true,
                 detail: "tuple fields containing metatypes are not inferred"
             )
         }
-        var layouts: [CValueType?] = []
+        var layouts: [RuntimeValueType?] = []
         var storesNonPOD = false
         var masksAddressability = false
         for element in tuple.elements {
@@ -678,19 +686,19 @@ enum SwiftInferredValue {
     }
 
     private static func aggregate(
-        _ fields: [CValueType?],
+        _ fields: [RuntimeValueType?],
         offsets: [Int],
         size: Int,
         alignment: Int,
         of type: Any.Type
-    ) throws(InferenceFailure) -> CValueType {
+    ) throws(InferenceFailure) -> RuntimeValueType {
         // Fields without bytes say nothing about the layout; static metadata
         // places empty fields at offset 0, after the fields before them.
         let present = zip(fields, offsets).compactMap { field, offset in
             field.flatMap { $0.size == 0 ? nil : ($0, offset) }
         }
         do {
-            return try CValueType(
+            return try RuntimeValueType(
                 swiftAggregate: present.map(\.0),
                 offsets: present.map(\.1),
                 size: size,
@@ -709,8 +717,8 @@ enum SwiftInferredValue {
         of metadata: Any.Type,
         info: ABISwiftValueDescriptorInfo,
         fields: [Field],
-        parts: [CValueType?]
-    ) throws(InferenceFailure) -> CValueType {
+        parts: [RuntimeValueType?]
+    ) throws(InferenceFailure) -> RuntimeValueType {
         let layout = ABISwiftGetValueLayout(unsafeBitCast(metadata, to: UnsafeRawPointer.self))
         guard info.isEnum else {
             return try aggregate(
@@ -848,7 +856,7 @@ enum SwiftInferredValue {
         case .optional:
             return addressability(of: (type as! any NativeOptionalValue.Type).wrappedType)
         case .tuple:
-            let elements = SwiftTupleMetadata(type)!.elements.map { addressability(of: $0.type) }
+            let elements = RuntimeTupleMetadata(type)!.elements.map { addressability(of: $0.type) }
             return elements.first(where: \.isSet) ?? elements.first { $0 != .clear } ?? .clear
         case .structure, .enumeration:
             break
@@ -1047,7 +1055,7 @@ enum SwiftInferredValue {
                 storedBy: parents
             )
         case .tuple:
-            return SwiftTupleMetadata(type)!.elements.lazy.compactMap {
+            return RuntimeTupleMetadata(type)!.elements.lazy.compactMap {
                 nonEvolutionGap(ofField: $0.type, storedBy: parents)
             }.first
         case .structure, .enumeration:

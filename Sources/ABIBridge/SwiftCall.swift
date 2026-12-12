@@ -2,10 +2,10 @@ import ABIBridgeCore
 import ABIBridgeCore.Backend
 
 final class SwiftCall: Sendable {
-    let interface: SwiftCallInterface
+    let interface: RuntimeSwiftCallInterface
     /// The values the interface passes: the arguments, a trailing `self`,
     /// and generic metadata and witness tables.
-    let parameterTypes: [CValueType]
+    let parameterTypes: [RuntimeValueType]
     let errorPlan: SwiftErrorPlan?
     let values: SwiftCallValues
     private let hasTrailingValue: Bool
@@ -13,7 +13,15 @@ final class SwiftCall: Sendable {
     let closure: SwiftGenericClosurePlan?
     let parameters: SwiftGenericParameters
 
-    init(signature: Any.Type, trailingType: CValueType? = nil, consumesArguments: Bool = false, errorPlan: SwiftErrorPlan? = nil, opaqueResult: SwiftOpaqueResultPlan? = nil, generic: SwiftGenericCallPlan? = nil, closure: SwiftGenericClosurePlan? = nil) throws {
+    init(
+        signature: Any.Type,
+        trailingType: RuntimeValueType? = nil,
+        consumesArguments: Bool = false,
+        errorPlan: SwiftErrorPlan? = nil,
+        opaqueResult: SwiftOpaqueResultPlan? = nil,
+        generic: SwiftGenericCallPlan? = nil,
+        closure: SwiftGenericClosurePlan? = nil
+    ) throws {
         try generic?.validateMetadataArguments()
         self.errorPlan = errorPlan
         self.generic = generic
@@ -52,7 +60,7 @@ final class SwiftCall: Sendable {
         if let trailingType { types.append(trailingType) }
         if let generic {
             types += Array(
-                repeating: try CValueType(scalar: ABIValuePointer),
+                repeating: try RuntimeValueType(scalar: ABIValuePointer),
                 count: generic.metadata.count
             )
         }
@@ -63,10 +71,10 @@ final class SwiftCall: Sendable {
             }
             interface = original
         } else {
-            interface = try SwiftCallInterface.cached(
+            interface = try RuntimeSwiftCallInterface.cached(
                 result: values.result.type,
                 parameters: types,
-                errorPlan: errorPlan,
+                errorPlan: errorPlan?.convention,
                 witnessMethod: generic?.isWitnessMethod == true
             )
         }
@@ -270,7 +278,7 @@ extension SwiftCall {
                 SwiftDeclaredLowering.passAlike($0, $1, isResult: false)
             })
         else {
-            func describe(_ types: [CValueType]) -> String {
+            func describe(_ types: [RuntimeValueType]) -> String {
                 types.map { SwiftDeclaredLowering.lowering(of: $0) }.joined(separator: "; ")
             }
             throw mismatch(

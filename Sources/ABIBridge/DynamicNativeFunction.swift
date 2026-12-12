@@ -9,7 +9,7 @@ public struct DynamicNativeFunction: Sendable {
     public let symbol: ResolvedSymbol
     /// The concrete input/result layouts and optional variadic boundary.
     public let signature: NativeSignature
-    private let interface: CCallInterface
+    private let interface: RuntimeCCallInterface
     private let storageLayout: NativeCallStorageLayout
 
     init(symbol: ResolvedSymbol, signature: NativeSignature) throws {
@@ -19,7 +19,7 @@ public struct DynamicNativeFunction: Sendable {
             result: (0, 1),
             parameters: signature.parameters.map { ($0.size, $0.alignment) }
         )
-        interface = try CCallInterface(
+        interface = try RuntimeCCallInterface.cached(
             result: signature.result.requireCType(),
             parameters: signature.parameters.map { try $0.requireCType() },
             fixedParameterCount: signature.fixedParameterCount

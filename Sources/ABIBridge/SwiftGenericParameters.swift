@@ -5,14 +5,14 @@ import ABIBridgeCore.Backend
 struct SwiftGenericParameters: Sendable {
     enum Group: Sendable {
         case value(Int)
-        case pack(Range<Int>, CValueType)
+        case pack(Range<Int>, RuntimeValueType)
     }
     let arguments: [SwiftGenericArgument]
     let groups: [Group]
     let hasPacks: Bool
     private let expandsTuples: Bool
     var usesStorageConvention: Bool { !expandsTuples }
-    private var addressed: [Int: CValueType] = [:]
+    private var addressed: [Int: RuntimeValueType] = [:]
     private let constants: [SwiftValueConstants]
     var needsEncoding: Bool { hasPacks || arguments.contains { Self.expandedTuple($0) != nil } || constants.contains { !$0.isEmpty } }
 
@@ -26,7 +26,10 @@ struct SwiftGenericParameters: Sendable {
         addressed.keys.contains { arguments[$0].tuple?.hasNestedClosures == true }
     }
 
-    func passingByAddress(_ types: [Int: CValueType], binding: SwiftGenericBinding? = nil) throws -> Self {
+    func passingByAddress(
+        _ types: [Int: RuntimeValueType],
+        binding: SwiftGenericBinding? = nil
+    ) throws -> Self {
         var arguments = arguments
         if let binding {
             func storage(_ argument: SwiftGenericArgument) throws -> SwiftGenericArgument {
@@ -146,8 +149,15 @@ struct SwiftGenericParameters: Sendable {
                         defaultConsuming: defaultConsuming, asynchronous: asynchronous, callback: callback,
                         position: .parameter))
                 }
-                groups.append(.pack(range, try CValueType(indirectSwiftSize: count * MemoryLayout<UInt>.size,
-                                                           alignment: MemoryLayout<UInt>.alignment)))
+                groups.append(
+                    .pack(
+                        range,
+                        try RuntimeValueType(
+                            indirectSwiftSize: count * MemoryLayout<UInt>.size,
+                            alignment: MemoryLayout<UInt>.alignment
+                        )
+                    )
+                )
                 hasPacks = true
                 index += count
             } else {
@@ -179,7 +189,7 @@ struct SwiftGenericParameters: Sendable {
         .signatureMismatch(.init(expected: "The instantiated declaration's argument count", found: ["\(count) arguments"]))
     }
 
-    func types(from logical: [CValueType]) -> [CValueType] {
+    func types(from logical: [RuntimeValueType]) -> [RuntimeValueType] {
         groups.flatMap {
             switch $0 {
             case .value(let index):

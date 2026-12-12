@@ -7,8 +7,10 @@ public final class NativeSwiftVirtualReplacement<Implementation> {
     /// The same observation states used by compiled importing replacements.
     public typealias Status = NativeSwiftImportedReplacement<Implementation>.Status
     private let plan: NativeSwiftImportedReplacement<Implementation>
-    init(storage: SwiftReplacementStorage, capture: (SwiftImplementation) -> Implementation) throws
-    {
+    init(
+        storage: SwiftReplacementStorage,
+        capture: (RuntimeImplementation) -> Implementation
+    ) throws {
         guard let entry = storage.snapshots()[0].original else {
             throw ABIResolutionError.invalidAddress
         }

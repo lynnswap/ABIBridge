@@ -268,7 +268,9 @@ struct SwiftExistentialValueTests {
     @Test func redundantRequirementParametersDoNotRemoveWitnesses() throws {
         typealias Value = any RuntimeClassLeft<Int> & RuntimeClassRight<Int>
         let pointer = unsafeBitCast(Value.self, to: UnsafeRawPointer.self)
-        let header = SwiftExtendedExistentialShapeLayout(ABISwiftExtendedExistentialShape(pointer)!)
+        let header = RuntimeExtendedExistentialShapeLayout(
+            ABISwiftExtendedExistentialShape(pointer)!
+        )
         #expect(header.witnessCount == 2)
         // Swift 6.3's value witnesses report two words for this three-word
         // declaration. Preparation must reject that runtime storage mismatch.
@@ -421,7 +423,7 @@ struct SwiftExistentialValueTests {
             resolver: .shared
         )
         #expect(try swiftNativeTypeName(metadata) == swiftNativeTypeName(Value.self))
-        #expect(SwiftMetatypeMetadata(metadata)?.witnessCount == 1)
+        #expect(RuntimeMetatypeMetadata(metadata)?.witnessCount == 1)
         #expect(
             ABISwiftGetValueLayout(unsafeBitCast(metadata, to: UnsafeRawPointer.self)).size
                 == MemoryLayout<Value>.size
@@ -455,9 +457,9 @@ struct SwiftExistentialValueTests {
     }
 
     @Test func metadataKindsAndAuthenticationKeepDistinctContracts() throws {
-        #expect(SwiftExistentialRepresentation((any ExistentialValue).Type.self) == nil)
-        #expect(SwiftExistentialRepresentation((any ExistentialValue.Type).self) == nil)
-        #expect(SwiftExistentialRepresentation((any Collection<Int>).self) != nil)
+        #expect(RuntimeExistentialRepresentation((any ExistentialValue).Type.self) == nil)
+        #expect(RuntimeExistentialRepresentation((any ExistentialValue.Type).self) == nil)
+        #expect(RuntimeExistentialRepresentation((any Collection<Int>).self) != nil)
         #expect(
             try SwiftValueSchema.host((any Collection<Int>).self, position: .parameter).type.size
                 == MemoryLayout<any Collection<Int>>.size

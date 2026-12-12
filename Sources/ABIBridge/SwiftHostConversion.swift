@@ -30,7 +30,7 @@ struct SwiftHostConversion: Sendable {
     let host: Any.Type
     /// The native value at this position.
     let schema: SwiftValueSchema
-    var type: CValueType { schema.type }
+    var type: RuntimeValueType { schema.type }
     private let operations: Operations
     private let hostValues: SwiftHostValues
 
@@ -428,7 +428,7 @@ extension SwiftHostConversion {
     /// A trivial type with the size and alignment of `type`, which stands
     /// for an adapter's C representation where native code copies, takes,
     /// or destroys it.
-    static func trivialType(of type: CValueType) throws -> Any.Type {
+    static func trivialType(of type: RuntimeValueType) throws -> Any.Type {
         let element: Any.Type
         switch type.alignment {
         case 1: element = UInt8.self
@@ -558,7 +558,7 @@ extension SwiftHostConversion {
     /// itself, or the elements of a tuple.
     static func booleanOffsets(in type: Any.Type) -> [Int] {
         if type == Bool.self { return [0] }
-        guard let tuple = SwiftTupleMetadata(type) else { return [] }
+        guard let tuple = RuntimeTupleMetadata(type) else { return [] }
         return tuple.elements.flatMap { element in
             booleanOffsets(in: element.type).map { element.offset + $0 }
         }
@@ -636,8 +636,8 @@ extension SwiftHostConversion {
             codec: codec,
             decodesWithPlan: decodesWithPlan
         )
-        let pointer = try CValueType(scalar: ABIValuePointer)
-        let type = try CValueType(fields: [pointer, pointer])
+        let pointer = try RuntimeValueType(scalar: ABIValuePointer)
+        let type = try RuntimeValueType(fields: [pointer, pointer])
         @Sendable func encodeResult(
             _ value: UnsafeRawPointer,
             _ owner: Any?
@@ -735,7 +735,7 @@ extension SwiftHostConversion {
         _: Value.Type,
         plan: SwiftRuntimeValuePlan
     ) throws -> Self {
-        let pointer = try CValueType(scalar: ABIValuePointer)
+        let pointer = try RuntimeValueType(scalar: ABIValuePointer)
         @Sendable func encodeResult(
             _ value: UnsafeRawPointer,
             _: Any?
@@ -1005,7 +1005,7 @@ extension SwiftHostConversion {
         _: Wrapper.Type,
         convention: SwiftArgumentConvention,
         value: SwiftHostConversion,
-        type: CValueType,
+        type: RuntimeValueType,
         encode: @escaping @Sendable (Wrapper, Any?) throws -> NativeValueStorage,
         callbackDecoder: @escaping @Sendable (Any.Type) throws -> SwiftCallbackDecoder
     ) -> Self {
@@ -1059,7 +1059,7 @@ extension SwiftHostConversion {
     /// `makeStorage`. A noncopyable value is not copied.
     private static func copyNative(
         _ metadata: Any.Type,
-        type: CValueType,
+        type: RuntimeValueType,
         makeStorage: @escaping @Sendable () -> NativeValueStorage
     ) -> @Sendable (NativeValueStorage) throws -> NativeValueStorage {
         let constants = SwiftValueConstants(
@@ -1101,7 +1101,7 @@ extension SwiftHostConversion {
     /// Destroys a native value of `metadata` stored as `type`.
     private static func destroyNative(
         _ metadata: Any.Type,
-        type: CValueType
+        type: RuntimeValueType
     ) -> @Sendable (UnsafeMutableRawPointer) -> Void {
         let constants = SwiftValueConstants(
             ABISwiftValueIsIndirect(type.handle) ? Void.self : metadata
@@ -1185,7 +1185,7 @@ final class SwiftClosureConversion: Sendable {
                 parameterFlags: parameterFlags
             )
         }
-        guard let tuple = SwiftTupleMetadata(host) else { return host }
+        guard let tuple = RuntimeTupleMetadata(host) else { return host }
         return try SwiftTupleValuePlan.tupleMetadata(
             tuple.elements.map { try nativeType(of: $0.type) },
             labels: tuple.labels,

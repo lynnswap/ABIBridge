@@ -225,7 +225,7 @@ public final class NativeSwiftInout<Value> {
             Self.self,
             convention: .inoutValue,
             value: value,
-            type: try CValueType(scalar: ABIValuePointer),
+            type: try RuntimeValueType(scalar: ABIValuePointer),
             encode: encode,
             callbackDecoder: callbackDecoder
         )

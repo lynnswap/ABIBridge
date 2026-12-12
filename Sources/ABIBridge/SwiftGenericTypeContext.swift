@@ -217,7 +217,7 @@ struct SwiftObjectiveCProtocol: Sendable {
     }
 
     func accepts(_ type: Any.Type) -> Bool {
-        SwiftObjectType(type)?.conforms(to: unsafeBitCast(address, to: Protocol.self)) ?? false
+        RuntimeObjectType(type)?.conforms(to: unsafeBitCast(address, to: Protocol.self)) ?? false
     }
 }
 

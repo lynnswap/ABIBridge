@@ -21,8 +21,8 @@ private final class SwiftCallbackTestBox {
 }
 
 private func makeSwiftTestCallback(
-    _ interface: SwiftCallInterface,
-    original: SwiftImplementation,
+    _ interface: RuntimeSwiftCallInterface,
+    original: RuntimeImplementation,
     box: SwiftCallbackTestBox
 ) throws -> OpaquePointer {
     var functions = ABISwiftCallbackFunctions()
@@ -56,7 +56,7 @@ private func makeSwiftTestCallback(
             functions,
             context.toOpaque(),
             owner.toOpaque(),
-            { context in Unmanaged<SwiftImplementation>.fromOpaque(context!).release() },
+            { context in Unmanaged<RuntimeImplementation>.fromOpaque(context!).release() },
             &error
         )
     else {
@@ -70,8 +70,8 @@ private func withSwiftVirtualCallback(
     _ fixture: CompiledSwiftReplacementFixture,
     typeName: String = "ReplacementRenderer",
     method: String,
-    result: CValueType,
-    arguments: [CValueType],
+    result: RuntimeValueType,
+    arguments: [RuntimeValueType],
     box: SwiftCallbackTestBox,
     expectedErrors: Int = 0,
     body: (OpaquePointer) throws -> Void
@@ -104,8 +104,8 @@ private func withSwiftVirtualCallback(
 private func withSwiftCallbackSlot(
     address: UInt,
     authentication: NativePointerAuthentication,
-    result: CValueType,
-    arguments: [CValueType],
+    result: RuntimeValueType,
+    arguments: [RuntimeValueType],
     box: SwiftCallbackTestBox,
     expectedErrors: Int = 0,
     body: (OpaquePointer) throws -> Void
@@ -113,14 +113,14 @@ private func withSwiftCallbackSlot(
     let slot = try #require(UnsafeMutableRawPointer(bitPattern: address))
     let before = slot.load(as: UInt.self)
     let original = try #require(
-        try SwiftImplementation(
+        try RuntimeImplementation(
             bits: before,
             storage: slot,
             authentication: authentication,
             retaining: nil
         )
     )
-    let interface = try SwiftCallInterface(result: result, parameters: arguments)
+    let interface = try RuntimeSwiftCallInterface.cached(result: result, parameters: arguments)
     let callback = try makeSwiftTestCallback(interface, original: original, box: box)
     var canRelease = true
     defer { if canRelease { ABIReleaseSwiftCallback(callback) } }
@@ -208,8 +208,8 @@ private func proceedCallback<T>(_ call: OpaquePointer, _ argument: T) throws {
 
 private final class SwiftCallbackCallHandles: @unchecked Sendable {
     let callback: OpaquePointer
-    let interface: SwiftCallInterface
-    init(_ callback: OpaquePointer, _ interface: SwiftCallInterface) {
+    let interface: RuntimeSwiftCallInterface
+    init(_ callback: OpaquePointer, _ interface: RuntimeSwiftCallInterface) {
         self.callback = callback; self.interface = interface
     }
 }
@@ -237,11 +237,11 @@ private func invokeTestCallback(_ handles: SwiftCallbackCallHandles, _ input: In
 
 private func callbackScalarOriginal(
     _ fixture: CompiledSwiftReplacementFixture
-) async throws -> SwiftImplementation {
+) async throws -> RuntimeImplementation {
     let symbol = try await fixture.symbol("scalar(Swift.Int64) -> Swift.Int64")
     return try unsafe symbol.withUnsafeAddress { pointer in
         try #require(
-            try SwiftImplementation(
+            try RuntimeImplementation(
                 bits: UInt(bitPattern: pointer),
                 storage: pointer,
                 authentication: .unsigned,
@@ -289,7 +289,7 @@ struct SwiftCallbackTests {
             ),
             in: fixture.callerScope
         )
-        let integer = try CValueType(scalar: ABIValueInt64)
+        let integer = try RuntimeValueType(scalar: ABIValueInt64)
         let box = SwiftCallbackTestBox { call in
             #expect(ABISwiftIncomingArgumentCount(call) == 1)
             let receiver = Unmanaged<AnyObject>.fromOpaque(ABISwiftIncomingContext(call)!)
@@ -392,7 +392,7 @@ struct SwiftCallbackTests {
             ),
             in: fixture.callerScope
         )
-        let integer = try CValueType(scalar: ABIValueInt64)
+        let integer = try RuntimeValueType(scalar: ABIValueInt64)
         let box = SwiftCallbackTestBox { call in
             let value = try callbackArgument(call, 0, as: Int64.self)
             try proceedCallback(call, value + 20)
@@ -432,8 +432,8 @@ struct SwiftCallbackTests {
             ),
             in: fixture.callerScope
         )
-        let integer = try CValueType(scalar: ABIValueInt64)
-        let payload = try CValueType(fields: Array(repeating: integer, count: 5))
+        let integer = try RuntimeValueType(scalar: ABIValueInt64)
+        let payload = try RuntimeValueType(fields: Array(repeating: integer, count: 5))
         let box = SwiftCallbackTestBox { call in
             let value = try callbackArgument(call, 0, as: Int64.self)
             try proceedCallback(call, value + 1)
@@ -455,8 +455,8 @@ struct SwiftCallbackTests {
     @Test func invalidationReleasesCapturesAfterConcurrentEntryFinishes() async throws {
         let fixture = try CompiledSwiftReplacementFixture(); defer { fixture.cleanup() }
         let original = try await callbackScalarOriginal(fixture)
-        let integer = try CValueType(scalar: ABIValueInt64)
-        let interface = try SwiftCallInterface(result: integer, parameters: [integer])
+        let integer = try RuntimeValueType(scalar: ABIValueInt64)
+        let interface = try RuntimeSwiftCallInterface.cached(result: integer, parameters: [integer])
         @Sendable func exercise() throws {
             let entered = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0),
                 done = DispatchSemaphore(value: 0)
@@ -550,9 +550,9 @@ struct SwiftCallbackTests {
             ),
             in: fixture.callerScope
         )
-        let integer = try CValueType(scalar: ABIValueInt64),
-            double = try CValueType(scalar: ABIValueDouble)
-        let mixedType = try CValueType(fields: [integer, double, integer, double])
+        let integer = try RuntimeValueType(scalar: ABIValueInt64),
+            double = try RuntimeValueType(scalar: ABIValueDouble)
+        let mixedType = try RuntimeValueType(fields: [integer, double, integer, double])
         let parameters = Array(repeating: integer, count: 9) + Array(repeating: double, count: 9)
         let names =
             Array(repeating: "Swift.Int64", count: 9) + Array(repeating: "Swift.Double", count: 9)
@@ -601,7 +601,7 @@ struct SwiftCallbackTests {
         ) { (_: OpaquePointer) throws -> Void in
             #expect(try unsafe mixedCall.unsafeInvoke(object) == 3257.75)
         }
-        let quartetType = try CValueType(fields: Array(repeating: integer, count: 4))
+        let quartetType = try RuntimeValueType(fields: Array(repeating: integer, count: 4))
         let quartetBox = SwiftCallbackTestBox { call in
             let value = try callbackArgument(call, 0, as: Int64.self)
             try proceedCallback(call, value + 1)
@@ -655,7 +655,7 @@ struct SwiftCallbackTests {
             Unmanaged<AnyObject>.fromOpaque(receiver!).release()
             releases.withLock { $0 += 1 }
         }
-        let integer = try CValueType(scalar: ABIValueInt64)
+        let integer = try RuntimeValueType(scalar: ABIValueInt64)
         try await withSwiftVirtualCallback(
             fixture,
             typeName: "CallbackRenderer",
@@ -704,7 +704,7 @@ struct SwiftCallbackTests {
         try #require(references.count == 1)
         let reference = references[0]
         let authentication = try #require(reference.authentication)
-        let integer = try CValueType(scalar: ABIValueInt64)
+        let integer = try RuntimeValueType(scalar: ABIValueInt64)
         let box = SwiftCallbackTestBox { call in
             let value = try callbackArgument(call, 0, as: Int64.self)
             try proceedCallback(call, value + 1)
@@ -748,7 +748,7 @@ struct SwiftCallbackTests {
             ),
             in: fixture.callerScope
         )
-        let integer = try CValueType(scalar: ABIValueInt64)
+        let integer = try RuntimeValueType(scalar: ABIValueInt64)
         var saved: FunctionCallbackFrame?
         let box = SwiftCallbackTestBox { call in
             let view = FunctionCallbackFrame(call)

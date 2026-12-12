@@ -334,7 +334,8 @@ private struct SwiftProtocolValuePreparation: Sendable {
         let bodies = try zip(plans, methodIndices).map { plan, index in
             let method = methods[index]
             let factory =
-                plan.errorPlan?.isTyped == false ? method.errorErasedFactory : method.factory
+                plan.errorPlan?.convention.isTyped == false
+                ? method.errorErasedFactory : method.factory
             return try factory.synchronous(plan: plan, retainingCode: codeLifetime)
         }
         let witnesses = zip(plans, methodIndices).map {
@@ -344,7 +345,7 @@ private struct SwiftProtocolValuePreparation: Sendable {
                 preconditionFailure("A synchronous protocol method has a synchronous plan.")
             }
             return RuntimeSwiftProtocolWitness(
-                interface: interface.runtime,
+                interface: interface,
                 consumesReceiver: methods[index].consumesReceiver
             )
         }

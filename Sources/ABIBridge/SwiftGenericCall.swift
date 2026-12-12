@@ -10,7 +10,7 @@ enum SwiftGenericArgument: Sendable {
     case host(SwiftHostConversion)
     /// An ownership wrapper's conversion.
     case convention(SwiftHostConversion)
-    case value(CValueType, consuming: Bool)
+    case value(RuntimeValueType, consuming: Bool)
     case closure(SwiftGenericClosurePlan, asynchronous: Bool = false)
     case runtimeValue(
         SwiftRuntimeValuePlan,
@@ -61,7 +61,7 @@ enum SwiftGenericResult: Sendable {
     /// A value that its host type converts by itself, closed in the
     /// declaration.
     case host(SwiftHostConversion)
-    case value(CValueType)
+    case value(RuntimeValueType)
     case closure(SwiftClosureCodec)
     case runtimeValue(SwiftRuntimeValuePlan)
     case tuple(SwiftTupleValuePlan)
@@ -82,7 +82,7 @@ enum SwiftGenericResult: Sendable {
         }
     }
 
-    var type: CValueType {
+    var type: RuntimeValueType {
         switch self {
         case .host(let conversion): conversion.type
         case .value(let type): type
@@ -123,8 +123,36 @@ struct SwiftCallbackRuntimeArgument: Sendable {
 
 final class SwiftGenericClosurePlan: Sendable {
     enum Transport: Sendable {
-        case synchronous(SwiftCallInterface)
-        case asynchronous(SwiftAsyncCallInterface, inheritsCallerIsolation: Bool)
+        case synchronous(RuntimeSwiftCallInterface)
+        case asynchronous(RuntimeSwiftAsyncCallInterface)
+
+        init(
+            result: RuntimeValueType,
+            parameters: [RuntimeValueType],
+            errorPlan: RuntimeErrorConvention?,
+            isAsync: Bool,
+            inheritsCallerIsolation: Bool
+        ) throws {
+            if isAsync {
+                self = .asynchronous(
+                    try RuntimeSwiftAsyncCallInterface.cached(
+                        result: result,
+                        parameters: parameters,
+                        errorPlan: errorPlan,
+                        inheritsCallerIsolation: inheritsCallerIsolation,
+                        witnessMethod: false
+                    )
+                )
+            } else {
+                self = .synchronous(
+                    try RuntimeSwiftCallInterface.cached(
+                        result: result,
+                        parameters: parameters,
+                        errorPlan: errorPlan
+                    )
+                )
+            }
+        }
     }
     let transport: Transport
     let parameters: SwiftGenericParameters
@@ -239,24 +267,13 @@ final class SwiftGenericClosurePlan: Sendable {
         let resultType = result.type
         let types = parameterPlan.types(from: logicalTypes)
         let errorPlan = try signature.makeErrorPlan()
-        let transport: Transport =
-            signature.isAsync
-            ? .asynchronous(
-                try SwiftAsyncCallInterface(
-                    result: resultType,
-                    parameters: types,
-                    errorPlan: errorPlan,
-                    inheritsCallerIsolation: signature.inheritsCallerIsolation
-                ),
-                inheritsCallerIsolation: signature.inheritsCallerIsolation
-            )
-            : .synchronous(
-                try SwiftCallInterface.cached(
-                    result: resultType,
-                    parameters: types,
-                    errorPlan: errorPlan
-                )
-            )
+        let transport = try Transport(
+            result: resultType,
+            parameters: types,
+            errorPlan: errorPlan?.convention,
+            isAsync: signature.isAsync,
+            inheritsCallerIsolation: signature.inheritsCallerIsolation
+        )
         return SwiftGenericClosurePlan(
             transport: transport,
             parameters: parameterPlan,
@@ -286,7 +303,7 @@ final class SwiftGenericClosurePlan: Sendable {
     static func nativeValue(_ type: Any.Type) throws -> SwiftGenericClosurePlan {
         let signature = try SwiftFunctionSignature(type, nativeConventions: true)
         let escaping = try RuntimeFunctionMetadata(type).isEscaping
-        var arguments: [SwiftGenericArgument] = [], types: [CValueType] = []
+        var arguments: [SwiftGenericArgument] = [], types: [RuntimeValueType] = []
         var nativeClosures: [SwiftGenericClosurePlan?] = []
         for (type, convention) in zip(signature.parameters, signature.parameterConventions) {
             let layout = try SwiftValueSchema.storage(of: type)
@@ -313,24 +330,13 @@ final class SwiftGenericClosurePlan: Sendable {
             try signature.failure == Never.self || signature.failure == (any Error).self
             ? nil : SwiftValueSchema.indirect(signature.failure)
         let errorPlan = try signature.makeErrorPlan(schema: errorSchema)
-        let transport: Transport =
-            signature.isAsync
-            ? .asynchronous(
-                try SwiftAsyncCallInterface(
-                    result: resultType,
-                    parameters: types,
-                    errorPlan: errorPlan,
-                    inheritsCallerIsolation: signature.inheritsCallerIsolation
-                ),
-                inheritsCallerIsolation: signature.inheritsCallerIsolation
-            )
-            : .synchronous(
-                try SwiftCallInterface.cached(
-                    result: resultType,
-                    parameters: types,
-                    errorPlan: errorPlan
-                )
-            )
+        let transport = try Transport(
+            result: resultType,
+            parameters: types,
+            errorPlan: errorPlan?.convention,
+            isAsync: signature.isAsync,
+            inheritsCallerIsolation: signature.inheritsCallerIsolation
+        )
         let authentication =
             (signature.isAsync && signature.inheritsCallerIsolation ? ["-class"] : [])
             + Array(repeating: "-indirect", count: types.count)
@@ -443,15 +449,17 @@ final class SwiftGenericClosurePlan: Sendable {
         else { return false }
         switch (transport, other.transport) {
         case (.synchronous, .synchronous): break
-        case (.asynchronous(_, let first), .asynchronous(_, let second)) where first == second:
+        case (.asynchronous(let first), .asynchronous(let second))
+        where first.inheritsCallerIsolation == second.inheritsCallerIsolation:
             break
         default: return false
         }
         switch (errorPlan, other.errorPlan) {
         case (.none, .none): break
         case (.some(let first), .some(let second)):
-            guard first.identity == second.identity, first.isTyped == second.isTyped,
-                ABIValueTypesEqual(first.type.handle, second.type.handle)
+            guard first.identity == second.identity,
+                first.convention.isTyped == second.convention.isTyped,
+                ABIValueTypesEqual(first.convention.type.handle, second.convention.type.handle)
             else { return false }
         default: return false
         }
@@ -916,9 +924,14 @@ struct SwiftGenericCallPlan: Sendable {
         let parameters = prepared ?? self.parameters
         var sources: [HookClassArgument] = []
         var nativeIndex = 0
-        func add(_ type: Any.Type, layout: CValueType, at index: Int, indirectOffset: Int? = nil) {
+        func add(
+            _ type: Any.Type,
+            layout: RuntimeValueType,
+            at index: Int,
+            indirectOffset: Int? = nil
+        ) {
             guard !ABISwiftValueIsIndirect(layout.handle) else { return }
-            if let instance = SwiftMetatypeMetadata(type)?.instance as? AnyClass {
+            if let instance = RuntimeMetatypeMetadata(type)?.instance as? AnyClass {
                 sources.append(
                     .init(
                         index: index,
@@ -1191,7 +1204,7 @@ struct SwiftGenericCallPlan: Sendable {
         for formal: SwiftFormalType,
         position: SwiftValuePosition,
         label: String,
-        host: () throws -> CValueType
+        host: () throws -> RuntimeValueType
     ) throws {
         guard Self.representsClosedValue(formal, actual: actual, binding: binding) else { return }
         // The host value would pass its handles as raw objects, unless the
@@ -1208,7 +1221,7 @@ struct SwiftGenericCallPlan: Sendable {
                 )
             )
         }
-        let declared: CValueType
+        let declared: RuntimeValueType
         do {
             let lowered = try substitutingPointersForForeignFunctions(formal) ?? formal
             let metadata: Any.Type
@@ -1435,7 +1448,7 @@ struct SwiftGenericCallPlan: Sendable {
             if let convention = type as? any SwiftConventionArgument.Type {
                 return needsDeclaration(convention.wrappedType)
             }
-            if let tuple = SwiftTupleMetadata(type) {
+            if let tuple = RuntimeTupleMetadata(type) {
                 return tuple.elements.contains { needsDeclaration($0.type) }
             }
             return false
@@ -1518,7 +1531,7 @@ struct SwiftGenericCallPlan: Sendable {
                 holdsRuntimeHandles(key) || holdsRuntimeHandles(value)
             }
         }
-        if let tuple = SwiftTupleMetadata(type) {
+        if let tuple = RuntimeTupleMetadata(type) {
             return tuple.elements.contains { holdsRuntimeHandles($0.type) }
         }
         return false
@@ -1631,7 +1644,7 @@ struct SwiftGenericCallPlan: Sendable {
             }
             return Array(repeating: labels?[index] ?? "", count: count)
         }
-        if hostElements.count != 1, let host = SwiftTupleMetadata(actual),
+        if hostElements.count != 1, let host = RuntimeTupleMetadata(actual),
             host.labels != expectedLabels
         {
             throw ABIResolutionError.signatureMismatch(
@@ -1708,7 +1721,7 @@ struct SwiftGenericCallPlan: Sendable {
                 groups.append(
                     .pack(
                         start..<index,
-                        try CValueType(
+                        try RuntimeValueType(
                             indirectSwiftSize: (index - start) * MemoryLayout<UInt>.size,
                             alignment: MemoryLayout<UInt>.alignment
                         )
@@ -1909,7 +1922,7 @@ struct SwiftGenericCallPlan: Sendable {
                 canBorrow: values.resultCanBorrowInputs(binding: binding, formal: result)
             ), binding: binding
         )
-        var logicalTypes: [CValueType] = []
+        var logicalTypes: [RuntimeValueType] = []
         var nativeParameters: [Any.Type] = []
         var authentication =
             attributes.isAsync && signature.inheritsCallerIsolation ? ["-class"] : []
@@ -1969,7 +1982,7 @@ struct SwiftGenericCallPlan: Sendable {
                     continue
                 }
                 if runtimeArguments[index]?.convention == .inoutValue {
-                    logicalTypes.append(try CValueType(scalar: ABIValuePointer))
+                    logicalTypes.append(try RuntimeValueType(scalar: ABIValuePointer))
                     authentication.append("-indirect")
                     continue
                 }
@@ -2015,7 +2028,7 @@ struct SwiftGenericCallPlan: Sendable {
                 metadata,
                 argument in
                 argument.convention == .inoutValue
-                    ? try CValueType(scalar: ABIValuePointer)
+                    ? try RuntimeValueType(scalar: ABIValuePointer)
                     : try SwiftValueSchema.storage(of: metadata)
             }
             authentication =
@@ -2063,24 +2076,13 @@ struct SwiftGenericCallPlan: Sendable {
                 ) : nil
         }
         let errorPlan = try signature.makeErrorPlan(schema: errorSchema)
-        let transport: SwiftGenericClosurePlan.Transport =
-            attributes.isAsync
-            ? .asynchronous(
-                try SwiftAsyncCallInterface(
-                    result: resultType,
-                    parameters: types,
-                    errorPlan: errorPlan,
-                    inheritsCallerIsolation: signature.inheritsCallerIsolation
-                ),
-                inheritsCallerIsolation: signature.inheritsCallerIsolation
-            )
-            : .synchronous(
-                try SwiftCallInterface.cached(
-                    result: resultType,
-                    parameters: types,
-                    errorPlan: errorPlan
-                )
-            )
+        let transport = try SwiftGenericClosurePlan.Transport(
+            result: resultType,
+            parameters: types,
+            errorPlan: errorPlan?.convention,
+            isAsync: attributes.isAsync,
+            inheritsCallerIsolation: signature.inheritsCallerIsolation
+        )
         let resultAuthentication =
             try usesStorageConvention
             ? ["-indirect"]
@@ -2182,7 +2184,7 @@ struct SwiftGenericCallPlan: Sendable {
         _ fields: [SwiftFormalType],
         actual: Any.Type,
         binding: SwiftGenericBinding
-    ) throws -> [SwiftTupleMetadata.Element] {
+    ) throws -> [RuntimeTupleMetadata.Element] {
         let count = try fields.reduce(0) { count, field in
             if case .pack(let pattern, let shape) = field {
                 return count + (try binding.packCount(in: shape ?? pattern))
@@ -2192,7 +2194,7 @@ struct SwiftGenericCallPlan: Sendable {
         // A substituted singleton pack is its element type, even when that
         // element is itself a tuple. Swift does not have one-element tuples.
         if count == 1 { return [.init(type: actual, offset: 0)] }
-        guard let tuple = SwiftTupleMetadata(actual), tuple.elements.count == count else {
+        guard let tuple = RuntimeTupleMetadata(actual), tuple.elements.count == count else {
             throw ABIResolutionError.signatureMismatch(
                 .init(expected: "\(count) tuple elements", found: [String(reflecting: actual)])
             )
@@ -2247,7 +2249,7 @@ extension SwiftGenericCallPlan {
     private func checkClosedSchema(
         _ formal: SwiftFormalType,
         host: Any.Type,
-        passing type: CValueType,
+        passing type: RuntimeValueType,
         at position: SwiftValuePosition,
         label: String
     ) {
@@ -2272,8 +2274,8 @@ extension SwiftGenericCallPlan {
         of formal: String,
         at position: SwiftValuePosition,
         label: String,
-        schema: () throws -> CValueType,
-        host: () throws -> CValueType
+        schema: () throws -> RuntimeValueType,
+        host: () throws -> RuntimeValueType
     ) {
         guard let schema = try? schema(), let host = try? host() else { return }
         assert(

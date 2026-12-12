@@ -2,6 +2,9 @@ import ABIBridgeCore
 import ABIBridgeCore.Backend
 import ObjectiveC
 
+// Simple existential metadata has a kind word followed by 32-bit flags.
+// Extended shapes preserve their constraint signature and container convention.
+// https://github.com/swiftlang/swift/blob/swift-6.3-RELEASE/include/swift/ABI/Metadata.h
 package enum RuntimeExistentialRepresentation {
     case opaque
     case classBound(witnessTables: Int)
@@ -61,6 +64,7 @@ package enum RuntimeExistentialRepresentation {
     }
 }
 
+/// Concrete classes and Objective-C-compatible existentials satisfy Swift's object constraints. A Swift protocol existential with witness tables does not itself satisfy an AnyObject generic parameter.
 package struct RuntimeObjectType {
     package let classType: AnyClass?
     private let protocols: [Protocol]

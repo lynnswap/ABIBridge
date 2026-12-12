@@ -3,74 +3,6 @@ import ABIBridgeCore
 import Foundation
 import CoreGraphics
 
-// Layout is finalized by the C++ backend before publication. It retains nested
-// field types and permits concurrent preparation without mutating them.
-final class CValueType: Sendable {
-    let runtime: RuntimeValueType
-    var handle: OpaquePointer { runtime.handle }
-    var size: Int { runtime.size }
-    var alignment: Int { runtime.alignment }
-    init(_ runtime: RuntimeValueType) { self.runtime = runtime }
-    convenience init(adopting handle: OpaquePointer) {
-        self.init(RuntimeValueType(adopting: handle))
-    }
-    convenience init(scalar: Int) throws {
-        self.init(try RuntimeValueType(scalar: scalar))
-    }
-    convenience init(fields: [CValueType]) throws {
-        self.init(try RuntimeValueType(fields: fields.map(\.runtime)))
-    }
-    convenience init(indirectSwiftSize size: Int, alignment: Int) throws {
-        self.init(
-            try RuntimeValueType(indirectSwiftSize: size, alignment: alignment)
-        )
-    }
-    convenience init(
-        swiftTuple fields: [CValueType],
-        offsets: [Int],
-        size: Int,
-        alignment: Int,
-        isPack: Bool = false
-    ) throws {
-        self.init(
-            try RuntimeValueType(
-                swiftTuple: fields.map(\.runtime),
-                offsets: offsets,
-                size: size,
-                alignment: alignment,
-                isPack: isPack
-            )
-        )
-    }
-    convenience init(swiftOptionalSingleton: Void) {
-        self.init(RuntimeValueType(swiftOptionalSingleton: ()))
-    }
-    convenience init(
-        swiftAggregate fields: [CValueType],
-        offsets: [Int],
-        size: Int,
-        alignment: Int
-    ) throws {
-        self.init(
-            try RuntimeValueType(
-                swiftAggregate: fields.map(\.runtime),
-                offsets: offsets,
-                size: size,
-                alignment: alignment
-            )
-        )
-    }
-    convenience init(swiftComponents components: CValueType, size: Int, alignment: Int) throws {
-        self.init(
-            try RuntimeValueType(
-                swiftComponents: components.runtime,
-                size: size,
-                alignment: alignment
-            )
-        )
-    }
-}
-
 // Swift 6.3 IRGen crashes when this payload enum is nested in the generic
 // codec and its destruction is emitted for a parameter pack.
 private enum CValueKind: Sendable {
@@ -80,7 +12,7 @@ private enum CValueKind: Sendable {
 }
 
 struct CArgumentCodec: Sendable {
-    let type: CValueType
+    let type: RuntimeValueType
     let encode: @Sendable (UnsafeRawPointer, UnsafeMutableRawPointer) throws -> NativeValue?
 
     init<Value>(_ value: Value.Type) throws {
@@ -92,23 +24,23 @@ struct CArgumentCodec: Sendable {
 
 struct CValueCodec<Value>: Sendable {
     private let kind: CValueKind
-    let type: CValueType
+    let type: RuntimeValueType
 
     init() throws {
         let baseType = (Value.self as? any NativeOptionalValue.Type)?.wrappedType ?? Value.self
         let pointerType = baseType as? any NativePointerValue.Type
         if Value.self == Void.self {
             kind = .void
-            type = try CValueType(scalar: ABIValueVoid)
+            type = try RuntimeValueType(scalar: ABIValueVoid)
         } else if Value.self == Bool.self {
             kind = .boolean
-            type = try CValueType(scalar: ABIValueUInt8)
+            type = try RuntimeValueType(scalar: ABIValueUInt8)
         } else if let scalar = Self.scalarKind() {
             kind = .bytes
-            type = try CValueType(scalar: scalar)
+            type = try RuntimeValueType(scalar: scalar)
         } else if let pointerType {
             kind = .pointer(pointerType)
-            type = try CValueType(scalar: ABIValuePointer)
+            type = try RuntimeValueType(scalar: ABIValuePointer)
         } else if let valueType = try Self.standardValueType() {
             kind = .bytes
             type = valueType
@@ -275,21 +207,21 @@ struct CValueCodec<Value>: Sendable {
             || Value.self == CGRect.self
     }
 
-    private static func standardValueType() throws -> CValueType? {
+    private static func standardValueType() throws -> RuntimeValueType? {
         if Value.self == NSRange.self {
-            let field = try CValueType(
+            let field = try RuntimeValueType(
                 scalar: MemoryLayout<UInt>.size == 8 ? ABIValueUInt64 : ABIValueUInt32
             )
-            return try CValueType(fields: [field, field])
+            return try RuntimeValueType(fields: [field, field])
         }
         guard Value.self == CGPoint.self || Value.self == CGSize.self || Value.self == CGRect.self
         else {
             return nil
         }
-        let field = try CValueType(
+        let field = try RuntimeValueType(
             scalar: MemoryLayout<CGFloat>.size == 8 ? ABIValueDouble : ABIValueFloat
         )
-        let pair = try CValueType(fields: [field, field])
-        return Value.self == CGRect.self ? try CValueType(fields: [pair, pair]) : pair
+        let pair = try RuntimeValueType(fields: [field, field])
+        return Value.self == CGRect.self ? try RuntimeValueType(fields: [pair, pair]) : pair
     }
 }

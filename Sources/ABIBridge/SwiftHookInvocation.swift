@@ -318,8 +318,8 @@ struct SwiftHookCallbackSignature<Result, each Argument>: Sendable {
     let values: SwiftCallValues
     let parameters: SwiftGenericParameters
     let generic: SwiftGenericCallPlan?
-    let interface: SwiftCallInterface?
-    let asyncInterface: SwiftAsyncCallInterface?
+    let interface: RuntimeSwiftCallInterface?
+    let asyncInterface: RuntimeSwiftAsyncCallInterface?
     let contextSize: UInt32?
     init(call: SwiftCall? = nil) throws {
         let call = try call ?? SwiftCall(signature: ((repeat each Argument) -> Result).self)
@@ -346,8 +346,8 @@ struct SwiftHookCallbackSignature<Result, each Argument>: Sendable {
         values: SwiftCallValues,
         parameters: SwiftGenericParameters,
         generic: SwiftGenericCallPlan?,
-        interface: SwiftCallInterface?,
-        asyncInterface: SwiftAsyncCallInterface?,
+        interface: RuntimeSwiftCallInterface?,
+        asyncInterface: RuntimeSwiftAsyncCallInterface?,
         contextSize: UInt32?
     ) throws {
         self.values = values; self.parameters = parameters; self.generic = generic
@@ -559,8 +559,8 @@ struct SwiftHookCallbackSignature<Result, each Argument>: Sendable {
 }
 
 final class SwiftHookSignature: @unchecked Sendable {
-    let result: CValueType
-    let arguments: [CValueType]
+    let result: RuntimeValueType
+    let arguments: [RuntimeValueType]
     let identities: [ObjectIdentifier]
     let consumesArguments: Bool
     let consumedArguments: [Bool]
@@ -568,8 +568,8 @@ final class SwiftHookSignature: @unchecked Sendable {
     let receiver: SwiftReceiverPlan?
     let errorPlan: SwiftErrorPlan?
     let owner: any Sendable
-    let interface: SwiftCallInterface
-    let asyncInterface: SwiftAsyncCallInterface?
+    let interface: RuntimeSwiftCallInterface
+    let asyncInterface: RuntimeSwiftAsyncCallInterface?
     let contextSize: UInt32?
     let parameters: SwiftGenericParameters?
     let generic: SwiftGenericCallPlan?
@@ -583,8 +583,8 @@ final class SwiftHookSignature: @unchecked Sendable {
     let takeResult: ((OpaquePointer) throws -> NativeValueStorage)?
     let destroyArguments: (UnsafeBufferPointer<UnsafeMutableRawPointer?>, Set<Int>) -> Void
     init(
-        result: CValueType,
-        arguments: [CValueType],
+        result: RuntimeValueType,
+        arguments: [RuntimeValueType],
         identities: [ObjectIdentifier],
         consumesArguments: Bool,
         consumedArguments: [Bool],
@@ -592,8 +592,8 @@ final class SwiftHookSignature: @unchecked Sendable {
         errorPlan: SwiftErrorPlan? = nil,
         parameters: SwiftGenericParameters? = nil,
         generic: SwiftGenericCallPlan? = nil,
-        interface: SwiftCallInterface? = nil,
-        asyncInterface: SwiftAsyncCallInterface? = nil,
+        interface: RuntimeSwiftCallInterface? = nil,
+        asyncInterface: RuntimeSwiftAsyncCallInterface? = nil,
         contextSize: UInt32? = nil,
         owner: any Sendable,
         cloneArguments: @escaping ([NativeValueStorage]) throws -> [NativeValueStorage],
@@ -611,7 +611,10 @@ final class SwiftHookSignature: @unchecked Sendable {
         self.arguments =
             native + (receiver?.trailingType.map { [$0] } ?? [])
             + (try generic.map {
-                Array(repeating: try CValueType(scalar: ABIValuePointer), count: $0.metadata.count)
+                Array(
+                    repeating: try RuntimeValueType(scalar: ABIValuePointer),
+                    count: $0.metadata.count
+                )
             } ?? [])
         self.parameters = parameters; self.generic = generic
         self.asyncInterface = asyncInterface; self.contextSize = contextSize
@@ -626,10 +629,10 @@ final class SwiftHookSignature: @unchecked Sendable {
         self.initializeResult = initializeResult; self.takeResult = takeResult
         self.interface =
             try interface
-            ?? SwiftCallInterface(
+            ?? RuntimeSwiftCallInterface.cached(
                 result: result,
                 parameters: self.arguments,
-                errorPlan: errorPlan,
+                errorPlan: errorPlan?.convention,
                 witnessMethod: generic?.isWitnessMethod == true
             )
     }

@@ -89,7 +89,7 @@ extension NativeVTable.Entry {
         let prepared = try FunctionCallbackSignature<Result, repeat each Argument>()
         let declaration = self.declaration
         let description = hookDescription(declaration: declaration, signature: signature, unnamed: "<virtual entry \(index)>")
-        var types: [CValueType] = []
+        var types: [RuntimeValueType] = []
         for codec in repeat each prepared.arguments { types.append(codec.type) }
         let box = FunctionCallbackBox(result: prepared.result.type, parameters: types, invoke: { pointer in
             let frame = FunctionCallbackFrame(pointer); defer { frame.expire() }

@@ -39,14 +39,14 @@ struct SwiftValueSchema: Sendable {
     }
 
     /// The storage with which the value passes.
-    let type: CValueType
+    let type: RuntimeValueType
     let kind: Kind
     /// The native type, whose value witnesses copy and destroy the value.
     /// Nil when the schema comes from the host representation of another
     /// type, such as an adapter or a closure.
     let metadata: Any.Type?
 
-    init(type: CValueType, kind: Kind, metadata: Any.Type?) {
+    init(type: RuntimeValueType, kind: Kind, metadata: Any.Type?) {
         self.type = type
         self.kind = kind
         self.metadata = metadata
@@ -54,7 +54,7 @@ struct SwiftValueSchema: Sendable {
 
     /// A struct or enum stored as `type`: address-only when `type` is
     /// indirect Swift storage, and loadable otherwise.
-    init(storage type: CValueType, metadata: Any.Type?) {
+    init(storage type: RuntimeValueType, metadata: Any.Type?) {
         let addressOnly = withExtendedLifetime(type) { ABISwiftValueIsAddressOnly(type.handle) }
         self.init(type: type, kind: addressOnly ? .addressOnly : .loadable, metadata: metadata)
     }
@@ -65,13 +65,17 @@ struct SwiftValueSchema: Sendable {
     }
 
     private static func reference(_ metadata: Any.Type?) throws -> Self {
-        Self(type: try CValueType(scalar: ABIValuePointer), kind: .reference, metadata: metadata)
+        Self(
+            type: try RuntimeValueType(scalar: ABIValuePointer),
+            kind: .reference,
+            metadata: metadata
+        )
     }
 
     private static func function(_ metadata: Any.Type?) throws -> Self {
-        let pointer = try CValueType(scalar: ABIValuePointer)
+        let pointer = try RuntimeValueType(scalar: ABIValuePointer)
         return Self(
-            type: try CValueType(fields: [pointer, pointer]),
+            type: try RuntimeValueType(fields: [pointer, pointer]),
             kind: .function,
             metadata: metadata
         )
@@ -146,7 +150,7 @@ struct SwiftValueSchema: Sendable {
                 }
                 if ["Swift.Array", "Swift.Dictionary", "Swift.Set"].contains(name) {
                     return Self(
-                        type: try CValueType(scalar: ABIValuePointer),
+                        type: try RuntimeValueType(scalar: ABIValuePointer),
                         kind: .loadable,
                         metadata: actual
                     )
@@ -187,13 +191,13 @@ struct SwiftValueSchema: Sendable {
                     return try .indirect(actual)
                 }
             case .metatype(let instance):
-                guard let metatype = SwiftMetatypeMetadata(actual) else {
+                guard let metatype = RuntimeMetatypeMetadata(actual) else {
                     throw ABIResolutionError.signatureMismatch(
                         .init(expected: formal.spelling, found: [String(reflecting: actual)])
                     )
                 }
                 return Self(
-                    type: try metatype.valueType(
+                    type: try metatype.runtimeValueType(
                         for: Value.self,
                         thin: !metatype.isExistential
                             && Self.singletonMetatype(instance, binding: binding)
@@ -216,7 +220,7 @@ struct SwiftValueSchema: Sendable {
             case .foreignFunction(let convention, _, _):
                 // A block is an object; a C function pointer is an address.
                 return Self(
-                    type: try CValueType(scalar: ABIValuePointer),
+                    type: try RuntimeValueType(scalar: ABIValuePointer),
                     kind: convention == .block ? .reference : .scalar,
                     metadata: actual
                 )
@@ -262,7 +266,7 @@ struct SwiftValueSchema: Sendable {
     /// value of this schema does, as a complete declaration name requires: in
     /// the same register components, or by address with at least as much
     /// storage.
-    func accepts(_ type: CValueType, at position: SwiftValuePosition) -> Bool {
+    func accepts(_ type: RuntimeValueType, at position: SwiftValuePosition) -> Bool {
         let schema = self.type
         return withExtendedLifetime((schema, type)) {
             ABISwiftValuePassesAs(type.handle, schema.handle, position == .result)
@@ -288,15 +292,15 @@ struct SwiftValueSchema: Sendable {
             return try .reference(actual)
         }
         if case .metatype(let instance) = try binding.canonicalType(of: wrapped),
-            let metatype = SwiftMetatypeMetadata(wrappedType)
+            let metatype = RuntimeMetatypeMetadata(wrappedType)
         {
             // An Optional of a metatype is an enum, which passes by address
             // once an existential metatype's witness tables make it too large.
             if try !metatype.isExistential && singletonMetatype(instance, binding: binding) {
-                return Self(storage: CValueType(swiftOptionalSingleton: ()), metadata: actual)
+                return Self(storage: RuntimeValueType(swiftOptionalSingleton: ()), metadata: actual)
             }
-            func thick<Value>(_ type: Value.Type) throws -> CValueType {
-                try metatype.valueType(for: type, thin: false)
+            func thick<Value>(_ type: Value.Type) throws -> RuntimeValueType {
+                try metatype.runtimeValueType(for: type, thin: false)
             }
             return Self(storage: try _openExistential(actual, do: thick), metadata: actual)
         }
@@ -320,7 +324,7 @@ struct SwiftValueSchema: Sendable {
     ) throws -> Self {
         let elements = try SwiftGenericCallPlan.tupleElements(fields, actual: actual, binding: binding)
         let native = ABISwiftGetValueLayout(unsafeBitCast(actual, to: UnsafeRawPointer.self))
-        var types: [CValueType] = [], offsets: [Int] = []
+        var types: [RuntimeValueType] = [], offsets: [Int] = []
         var index = 0
         for field in fields {
             let offset = index < elements.count ? elements[index].offset : native.size
@@ -332,7 +336,7 @@ struct SwiftValueSchema: Sendable {
                 let positions = selected.map { $0.offset - offset }
                 let size = zip(positions, layouts).map { $0.0 + $0.1.size }.max() ?? 0
                 types.append(
-                    try CValueType(
+                    try RuntimeValueType(
                         swiftTuple: layouts,
                         offsets: positions,
                         size: size,
@@ -354,7 +358,7 @@ struct SwiftValueSchema: Sendable {
             }
         }
         return Self(
-            type: try CValueType(
+            type: try RuntimeValueType(
                 swiftTuple: types,
                 offsets: offsets,
                 size: native.size,
@@ -399,7 +403,7 @@ struct SwiftValueSchema: Sendable {
             self = Self(storage: explicit, metadata: type)
             return
         }
-        guard let tuple = SwiftTupleMetadata(type), try binding.hasExplicitHostField(type) else {
+        guard let tuple = RuntimeTupleMetadata(type), try binding.hasExplicitHostField(type) else {
             self = try Self(host: type, position: position)
             return
         }
@@ -440,22 +444,22 @@ struct SwiftValueSchema: Sendable {
         let isAdapter = base is any ABIBridgeValue.Type && !(base is any ABIBridgeSwiftValue.Type)
         let managed = Value.self as? any ABIBridgeSwiftValue.Type
         let schema: Self
-        if let tuple = SwiftTupleMetadata(Value.self) {
+        if let tuple = RuntimeTupleMetadata(Value.self) {
             return try hostTuple(Value.self, elements: tuple.elements) { element in
                 try Self(host: element, position: position.tupleElement)
             }
-        } else if let metatype = SwiftMetatypeMetadata(base) {
+        } else if let metatype = RuntimeMetatypeMetadata(base) {
             // An Optional of a metatype is an enum that reuses its storage.
             schema =
                 Value.self is any NativeOptionalValue.Type
                 ? Self(
                     storage: metatype.isSingleton
-                        ? CValueType(swiftOptionalSingleton: ())
-                        : try metatype.valueType(for: Value.self),
+                        ? RuntimeValueType(swiftOptionalSingleton: ())
+                        : try metatype.runtimeValueType(for: Value.self),
                     metadata: Value.self
                 )
                 : Self(
-                    type: try metatype.valueType(for: Value.self),
+                    type: try metatype.runtimeValueType(for: Value.self),
                     kind: .metatype,
                     metadata: Value.self
                 )
@@ -472,8 +476,8 @@ struct SwiftValueSchema: Sendable {
             return Self(type: try CValueCodec<Value>().type, kind: .scalar, metadata: nil)
         } else if isObject {
             schema = try .reference(Value.self)
-        } else if let existential = SwiftExistentialRepresentation(base) {
-            let type = try existential.valueType(for: Value.self)
+        } else if let existential = RuntimeExistentialRepresentation(base) {
+            let type = try existential.runtimeValueType(for: Value.self)
             // An Optional of an existential is an enum that reuses the
             // container's storage.
             schema =
@@ -482,17 +486,17 @@ struct SwiftValueSchema: Sendable {
                 : Self(type: type, kind: .existential, metadata: Value.self)
         } else if base is any SwiftCollectionValue.Type {
             schema = Self(
-                type: try CValueType(scalar: ABIValuePointer),
+                type: try RuntimeValueType(scalar: ABIValuePointer),
                 kind: .loadable,
                 metadata: Value.self
             )
         } else if base == String.self {
-            let word = try CValueType(
+            let word = try RuntimeValueType(
                 scalar: MemoryLayout<UInt>.size == 8 ? ABIValueUInt64 : ABIValueUInt32
             )
             let count = MemoryLayout<String>.size / MemoryLayout<UInt>.size
             schema = Self(
-                type: try CValueType(fields: Array(repeating: word, count: count)),
+                type: try RuntimeValueType(fields: Array(repeating: word, count: count)),
                 kind: .loadable,
                 metadata: Value.self
             )
@@ -535,7 +539,7 @@ struct SwiftValueSchema: Sendable {
     /// its own.
     private static func hostTuple<Value>(
         _: Value.Type,
-        elements: [SwiftTupleMetadata.Element],
+        elements: [RuntimeTupleMetadata.Element],
         field: (Any.Type) throws -> Self
     ) throws -> Self {
         let fields = try elements.map { try field($0.type) }
@@ -549,7 +553,7 @@ struct SwiftValueSchema: Sendable {
         }
         let native = zip(fields, elements).allSatisfy { $0.0.metadata == $0.1.type }
         return Self(
-            type: try CValueType(
+            type: try RuntimeValueType(
                 swiftTuple: fields.map(\.type),
                 offsets: offsets,
                 size: size,
@@ -578,11 +582,11 @@ struct SwiftValueSchema: Sendable {
     /// passes the whole value as integer data, whatever its payload types,
     /// and coalesces the bytes into pointer-sized chunks.
     /// https://github.com/swiftlang/swift/blob/swift-6.3-RELEASE/lib/IRGen/EnumPayload.cpp
-    static func enumStorage(of metadata: Any.Type) throws -> CValueType {
+    static func enumStorage(of metadata: Any.Type) throws -> RuntimeValueType {
         let layout = ABISwiftGetValueLayout(unsafeBitCast(metadata, to: UnsafeRawPointer.self))
-        let byte = try CValueType(scalar: ABIValueUInt8)
-        return try CValueType(
-            swiftComponents: CValueType(fields: Array(repeating: byte, count: layout.size)),
+        let byte = try RuntimeValueType(scalar: ABIValueUInt8)
+        return try RuntimeValueType(
+            swiftComponents: RuntimeValueType(fields: Array(repeating: byte, count: layout.size)),
             size: layout.size,
             alignment: layout.alignment
         )
@@ -593,9 +597,9 @@ struct SwiftValueSchema: Sendable {
     /// storage, even when the wrapped value alone is too large for registers.
     static func optionalStorage(
         of metadata: Any.Type,
-        wrapped: CValueType,
+        wrapped: RuntimeValueType,
         wrappedType: Any.Type
-    ) throws -> CValueType {
+    ) throws -> RuntimeValueType {
         // A thin metatype occupies a word in memory but no register, so its
         // Optional would pass a different enum than the memory holds.
         guard !containsThinMetatype(wrappedType) else {
@@ -610,25 +614,25 @@ struct SwiftValueSchema: Sendable {
     }
 
     private static func containsThinMetatype(_ type: Any.Type) -> Bool {
-        if let metatype = SwiftMetatypeMetadata(type) { return metatype.isSingleton }
+        if let metatype = RuntimeMetatypeMetadata(type) { return metatype.isSingleton }
         if let optional = type as? any NativeOptionalValue.Type {
             return containsThinMetatype(optional.wrappedType)
         }
-        if let tuple = SwiftTupleMetadata(type) {
+        if let tuple = RuntimeTupleMetadata(type) {
             return tuple.elements.contains { containsThinMetatype($0.type) }
         }
         return false
     }
 
     /// Indirect storage for a value of `type`, which native code addresses through its metadata.
-    static func storage(of type: Any.Type) throws -> CValueType {
+    static func storage(of type: Any.Type) throws -> RuntimeValueType {
         let layout = ABISwiftGetValueLayout(unsafeBitCast(type, to: UnsafeRawPointer.self))
-        return try CValueType(indirectSwiftSize: layout.size, alignment: layout.alignment)
+        return try RuntimeValueType(indirectSwiftSize: layout.size, alignment: layout.alignment)
     }
 
     /// The Swift storage with which an Optional's payload of type `wrapped`
     /// passes, which decides the Optional's own storage.
-    static func optionalPayloadStorage(_ wrapped: Any.Type) throws -> CValueType {
+    static func optionalPayloadStorage(_ wrapped: Any.Type) throws -> RuntimeValueType {
         let payload = try Self(host: wrapped, position: .nested)
         // A payload that converts, such as an adapter or a closure, has a
         // native type other than its host type.
@@ -650,8 +654,8 @@ struct SwiftValueSchema: Sendable {
     /// means the convention is not established, so it does not throw.
     static func establishedOptionalStorage(
         of metadata: Any.Type,
-        payload: () throws -> CValueType? = { nil }
-    ) -> CValueType? {
+        payload: () throws -> RuntimeValueType? = { nil }
+    ) -> RuntimeValueType? {
         guard let wrapped = (metadata as? any NativeOptionalValue.Type)?.wrappedType else {
             return nil
         }
@@ -663,7 +667,7 @@ struct SwiftValueSchema: Sendable {
     }
 
     /// The storage `abi` describes for a Swift value of `metadata`.
-    static func explicitLayout(of metadata: Any.Type, abi: NativeType) throws -> CValueType {
+    static func explicitLayout(of metadata: Any.Type, abi: NativeType) throws -> RuntimeValueType {
         let layout = ABISwiftGetValueLayout(unsafeBitCast(metadata, to: UnsafeRawPointer.self))
         if let components = abi.cType {
             guard (layout.size...layout.stride).contains(components.size) else {
@@ -672,13 +676,13 @@ struct SwiftValueSchema: Sendable {
                         + "\(String(reflecting: metadata))."
                 )
             }
-            return try CValueType(
+            return try RuntimeValueType(
                 swiftComponents: components,
                 size: layout.size,
                 alignment: layout.alignment
             )
         }
-        return try CValueType(indirectSwiftSize: layout.size, alignment: layout.alignment)
+        return try RuntimeValueType(indirectSwiftSize: layout.size, alignment: layout.alignment)
     }
 
     /// The storage `abi` describes for a value of `metadata` wherever the
@@ -699,8 +703,8 @@ struct SwiftValueSchema: Sendable {
         of metadata: Any.Type,
         abi: NativeType,
         source: String,
-        payload: () throws -> CValueType? = { nil }
-    ) throws -> CValueType {
+        payload: () throws -> RuntimeValueType? = { nil }
+    ) throws -> RuntimeValueType {
         let explicit = try explicitLayout(of: metadata, abi: abi)
         if let own = establishedOptionalStorage(of: metadata, payload: payload) {
             try SwiftDeclaredLowering.checkExplicit(

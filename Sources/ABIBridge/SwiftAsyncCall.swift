@@ -6,9 +6,9 @@ import Synchronization
 struct SwiftAsyncImplementation: Sendable {
     /// The images that keep the entry's descriptor and code loaded.
     let images: [NativeImage]
-    let entry: SwiftAsyncEntry
+    let entry: RuntimeSwiftAsyncEntry
     /// Owns code selected outside the declaring image.
-    private let code: SwiftImplementation?
+    private let code: RuntimeImplementation?
 
     init(entry declaration: SwiftEntry, resolver: SymbolResolver) throws {
         if let entry = declaration.asyncEntry {
@@ -30,53 +30,15 @@ struct SwiftAsyncImplementation: Sendable {
             loading: .loadedOnly
         )
         images = [declaration.provenance, descriptor.image]
-        entry = try SwiftAsyncEntry(
+        entry = try RuntimeSwiftAsyncEntry(
             descriptor: UnsafeRawPointer(bitPattern: UInt(descriptor.address))!
         )
         code = nil
     }
 }
 
-final class SwiftAsyncEntry: Sendable {
-    let runtime: RuntimeSwiftAsyncEntry
-    init(_ runtime: RuntimeSwiftAsyncEntry) { self.runtime = runtime }
-    var handle: OpaquePointer { runtime.handle }
-    var function: ABIUnmanagedFunction { runtime.function }
-    var contextSize: UInt32 { runtime.contextSize }
-    init(descriptor: UnsafeRawPointer) throws {
-        runtime = try RuntimeSwiftAsyncEntry(descriptor: descriptor)
-    }
-}
-
-final class SwiftAsyncCallInterface: @unchecked Sendable {
-    let runtime: RuntimeSwiftAsyncCallInterface
-    var handle: OpaquePointer { runtime.handle }
-    var inheritsCallerIsolation: Bool { runtime.inheritsCallerIsolation }
-
-    func closureEntry() throws -> SwiftAsyncClosureCallbackOwner {
-        try SwiftAsyncClosureCallbackOwner(interface: self)
-    }
-    init(
-        result: CValueType,
-        parameters: [CValueType],
-        errorPlan: SwiftErrorPlan?,
-        inheritsCallerIsolation: Bool,
-        witnessMethod: Bool = false
-    ) throws {
-        runtime = try RuntimeSwiftAsyncCallInterface.cached(
-            result: result.runtime,
-            parameters: parameters.map(\.runtime),
-            errorPlan: errorPlan.map {
-                RuntimeErrorConvention(type: $0.type.runtime, isTyped: $0.isTyped)
-            },
-            inheritsCallerIsolation: inheritsCallerIsolation,
-            witnessMethod: witnessMethod
-        )
-    }
-}
-
 final class SwiftAsyncCall: Sendable {
-    let interface: SwiftAsyncCallInterface
+    let interface: RuntimeSwiftAsyncCallInterface
     let values: SwiftCallValues
     let errorPlan: SwiftErrorPlan?
     private let hasTrailingValue: Bool
@@ -86,7 +48,7 @@ final class SwiftAsyncCall: Sendable {
 
     init(
         signature: Any.Type,
-        trailingType: CValueType? = nil,
+        trailingType: RuntimeValueType? = nil,
         consumesArguments: Bool = false,
         errorPlan: SwiftErrorPlan? = nil,
         inheritsCallerIsolation: Bool,
@@ -133,22 +95,22 @@ final class SwiftAsyncCall: Sendable {
         if let trailingType { types.append(trailingType) }
         if let generic {
             types += Array(
-                repeating: try CValueType(scalar: ABIValuePointer),
+                repeating: try RuntimeValueType(scalar: ABIValuePointer),
                 count: generic.metadata.count
             )
         }
         self.generic = generic
         self.closure = closure
         if let closure {
-            guard case .asynchronous(let original, _) = closure.transport else {
+            guard case .asynchronous(let original) = closure.transport else {
                 preconditionFailure("An async closure has an async transport.")
             }
             interface = original
         } else {
-            interface = try SwiftAsyncCallInterface(
+            interface = try RuntimeSwiftAsyncCallInterface.cached(
                 result: values.result.type,
                 parameters: types,
-                errorPlan: errorPlan,
+                errorPlan: errorPlan?.convention,
                 inheritsCallerIsolation: inheritsCallerIsolation,
                 witnessMethod: generic?.isWitnessMethod == true
             )
@@ -210,7 +172,7 @@ final class SwiftAsyncCall: Sendable {
     }
 
     @unsafe nonisolated(nonsending) func unsafeInvoke<Result, each Argument>(
-        entry: SwiftAsyncEntry,
+        entry: RuntimeSwiftAsyncEntry,
         context: UnsafeRawPointer? = nil,
         trailingValue: NativeValueStorage? = nil,
         receiverStorage: NativeValueStorage? = nil,
@@ -237,7 +199,7 @@ final class SwiftAsyncCall: Sendable {
     }
 
     @unsafe nonisolated(nonsending) func unsafeInvoke<Result: ~Copyable, each Argument>(
-        entry: SwiftAsyncEntry,
+        entry: RuntimeSwiftAsyncEntry,
         context: UnsafeRawPointer? = nil,
         trailingValue: NativeValueStorage? = nil,
         receiverStorage: NativeValueStorage? = nil,
@@ -290,7 +252,7 @@ final class SwiftAsyncCall: Sendable {
     }
 
     @unsafe nonisolated(nonsending) func invoke<Result: ~Copyable, each Argument>(
-        entry: SwiftAsyncEntry,
+        entry: RuntimeSwiftAsyncEntry,
         context: UnsafeRawPointer? = nil,
         trailingValue: NativeValueStorage? = nil,
         receiverStorage: NativeValueStorage? = nil,

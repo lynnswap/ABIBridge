@@ -1,6 +1,7 @@
 import ABIBridgeCore
 import ABIBridgeCore.Backend
 
+/// Metadata.h and SIL/TypeLowering.cpp: a singleton metatype occupies a word in generic value storage, but has no components in a concrete SIL signature.
 package struct RuntimeMetatypeMetadata {
     package let instance: Any.Type?
     package let isExistential: Bool

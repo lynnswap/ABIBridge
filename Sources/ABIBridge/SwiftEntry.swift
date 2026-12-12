@@ -32,10 +32,10 @@ struct SwiftEntry: Sendable {
     /// What the symbol declares, when it is a Swift declaration.
     let record: RuntimeSwiftDeclaration?
     /// Code selected instead of the symbol's address.
-    var implementation: SwiftImplementation?
+    var implementation: RuntimeImplementation?
     /// The async function pointer selected with `implementation` for an
     /// async declaration.
-    var asyncEntry: SwiftAsyncEntry?
+    var asyncEntry: RuntimeSwiftAsyncEntry?
     /// The class slot whose code lookup selected as `implementation`, for a
     /// member that its image exports only through its dispatch thunk.
     var dispatch: RuntimeClassDispatch?
@@ -113,14 +113,17 @@ struct SwiftEntry: Sendable {
     ///
     /// Published code without an owner is pinned once per image generation,
     /// so an owner is attached only when one exists.
-    func implementation(retaining owner: (any Sendable)?) throws -> SwiftImplementation {
+    func implementation(retaining owner: (any Sendable)?) throws -> RuntimeImplementation {
         guard let implementation else {
             return try unsafe symbol.withUnsafeAddress {
-                try SwiftImplementation(function: ABIUnsafeFunctionAtAddress($0), retaining: owner)
+                try RuntimeImplementation(
+                    function: ABIUnsafeFunctionAtAddress($0),
+                    retaining: owner
+                )
             }
         }
         guard let owner else { return implementation }
-        return try SwiftImplementation(
+        return try RuntimeImplementation(
             function: implementation.function,
             retaining: (owner, implementation)
         )

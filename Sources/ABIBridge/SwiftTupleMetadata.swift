@@ -52,7 +52,7 @@ func swiftResultInitializer(
             size: layout.size,
             metadata: type
         )
-        guard let tuple = SwiftTupleMetadata(type) else { return [value] }
+        guard let tuple = RuntimeTupleMetadata(type) else { return [value] }
         return [value] + tuple.elements.flatMap { projections($0.type, at: offset + $0.offset) }
     }
     let prepared = projections(metadata, at: 0)
@@ -71,15 +71,6 @@ func swiftResultInitializer(
     }
 }
 
-/// Swift tuple metadata supplies the instantiated element offsets, which need not match a C struct's tail-padding rules.
-typealias SwiftTupleMetadata = RuntimeTupleMetadata
-
-extension RuntimeTupleMetadata {
-    func layout<Value>(for type: Value.Type, fields: [CValueType]) throws -> CValueType {
-        CValueType(try layout(for: type, fields: fields.map(\.runtime)))
-    }
-}
-
 struct SwiftTupleValuePlan: Sendable {
     struct Field: Sendable {
         /// How the field's host value converts.
@@ -93,7 +84,7 @@ struct SwiftTupleValuePlan: Sendable {
         let nativeClosure: SwiftGenericClosurePlan?
         let tuple: SwiftTupleValuePlan?
         fileprivate let leaves: [Leaf]
-        var type: CValueType { tuple?.type ?? leaves[0].type }
+        var type: RuntimeValueType { tuple?.type ?? leaves[0].type }
 
         /// - Parameter position: The element's position, which decides how
         ///   an undecided inferred host value is passed.
@@ -170,7 +161,7 @@ struct SwiftTupleValuePlan: Sendable {
         private(set) var hostOffset: Int
         private(set) var nativeOffset: Int
         /// The storage with which the leaf passes as an argument.
-        let type: CValueType
+        let type: RuntimeValueType
         let nativeClosure: SwiftGenericClosurePlan?
         let nativeSize: Int
         /// Whether a runtime value leaf passes to an async function.
@@ -317,11 +308,11 @@ struct SwiftTupleValuePlan: Sendable {
     }
     let hostMetadata: Any.Type
     let nativeMetadata: Any.Type
-    let type: CValueType
+    let type: RuntimeValueType
     let fields: [Field]
     let leaves: [Leaf]
     let parameters: SwiftGenericParameters
-    let argumentTypes: [CValueType]
+    let argumentTypes: [RuntimeValueType]
     let nativeProjections: [NativeProjection]
     /// Whether a leaf's host value differs from its native value.
     var needsConversion: Bool {
@@ -353,7 +344,7 @@ struct SwiftTupleValuePlan: Sendable {
     init(
         hostMetadata: Any.Type,
         nativeMetadata: Any.Type,
-        type: CValueType,
+        type: RuntimeValueType,
         fields: [Field],
         groups: [SwiftGenericParameters.Group]? = nil
     ) throws {
@@ -829,10 +820,10 @@ extension SwiftTupleValuePlan {
     ///     whole parameters; elements of a result are nested.
     init?(
         host: Any.Type,
-        explicitLayout: (Any.Type) throws -> CValueType? = { _ in nil },
+        explicitLayout: (Any.Type) throws -> RuntimeValueType? = { _ in nil },
         position: SwiftValuePosition
     ) throws {
-        guard let tuple = SwiftTupleMetadata(host) else { return nil }
+        guard let tuple = RuntimeTupleMetadata(host) else { return nil }
         var inputs: [(SwiftCallValues.Argument, SwiftGenericArgument, SwiftTupleValuePlan?)] = []
         for element in tuple.elements {
             let nested = try Self(
@@ -868,7 +859,7 @@ extension SwiftTupleValuePlan {
             replacing: host,
             elements: tuple.elements
         )
-        let nativeElements = SwiftTupleMetadata(native)!.elements
+        let nativeElements = RuntimeTupleMetadata(native)!.elements
         let fields = try zip(inputs, zip(tuple.elements, nativeElements)).map {
             input,
             elements in
@@ -886,7 +877,7 @@ extension SwiftTupleValuePlan {
         try self.init(
             hostMetadata: host,
             nativeMetadata: native,
-            type: CValueType(
+            type: RuntimeValueType(
                 swiftTuple: fields.map(\.type),
                 offsets: fields.map(\.nativeOffset),
                 size: layout.size,
@@ -902,7 +893,7 @@ extension SwiftTupleValuePlan {
         _ types: [Any.Type],
         labels: [String],
         replacing host: Any.Type,
-        elements: [SwiftTupleMetadata.Element]
+        elements: [RuntimeTupleMetadata.Element]
     ) throws -> Any.Type {
         if zip(types, elements).allSatisfy({ $0.0 == $0.1.type }) { return host }
         let pointers = types.map { Optional(unsafeBitCast($0, to: UnsafeRawPointer.self)) }

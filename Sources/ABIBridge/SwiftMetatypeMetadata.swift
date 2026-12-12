@@ -1,15 +1,6 @@
 import ABIBridgeRuntime
 import ABIBridgeCore
 
-/// Metadata.h and SIL/TypeLowering.cpp: a singleton metatype occupies a word in generic value storage, but has no components in a concrete SIL signature.
-typealias SwiftMetatypeMetadata = RuntimeMetatypeMetadata
-
-extension RuntimeMetatypeMetadata {
-    func valueType<Value>(for type: Value.Type, thin: Bool? = nil) throws -> CValueType {
-        CValueType(try runtimeValueType(for: type, thin: thin))
-    }
-}
-
 /// Restores values erased by concrete SIL lowering before interpreting their generic memory representation. Only tuples expose their elements as SIL values; fields of nominal types keep the nominal type's storage contract.
 struct SwiftValueConstants: Sendable {
     private let words: [(offset: Int, value: UInt, optional: Bool)]
@@ -20,12 +11,12 @@ struct SwiftValueConstants: Sendable {
     init(_ type: Any.Type) {
         func collect(_ type: Any.Type, offset: Int) -> [(Int, UInt, Bool)] {
             let wrapped = (type as? any NativeOptionalValue.Type)?.wrappedType
-            if let metatype = SwiftMetatypeMetadata(wrapped ?? type), metatype.isSingleton,
+            if let metatype = RuntimeMetatypeMetadata(wrapped ?? type), metatype.isSingleton,
                 let instance = metatype.instance
             {
                 return [(offset, unsafeBitCast(instance, to: UInt.self), wrapped != nil)]
             }
-            if let tuple = SwiftTupleMetadata(type) {
+            if let tuple = RuntimeTupleMetadata(type) {
                 return tuple.elements.flatMap { collect($0.type, offset: offset + $0.offset) }
             }
             return []

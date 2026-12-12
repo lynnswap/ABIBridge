@@ -24,7 +24,7 @@ final class SwiftHookGroup: @unchecked Sendable {
         }
         dispatcher = SwiftHookDispatcher(signature: signature)
         let callback = try SwiftGeneratedCallback(dispatcher: dispatcher, original: original, contextSize: captured[0].asyncEntry?.contextSize)
-        let code = try SwiftImplementation(function: callback.function, retaining: callback)
+        let code = try RuntimeImplementation(function: callback.function, retaining: callback)
         storage = try SwiftReplacementStorage(captured: captured, replacement: code, retaining: owner, replacementDescriptor: asyncDescriptor ? callback.descriptor : nil, transport: transport)
     }
     func bits() -> UInt? {

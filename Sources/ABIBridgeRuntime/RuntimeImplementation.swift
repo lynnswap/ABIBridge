@@ -1,6 +1,7 @@
 import ABIBridgeCore
 import ABIBridgeCore.Backend
 
+/// Owns an authenticated code pointer and its containing image, when available.
 package final class RuntimeImplementation: @unchecked Sendable {
     package let handle: OpaquePointer
     package let owner: (any Sendable)?

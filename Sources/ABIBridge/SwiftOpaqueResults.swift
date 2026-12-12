@@ -3,7 +3,7 @@ import ABIBridgeCore
 import ABIBridgeCore.Backend
 
 final class SwiftOpaqueResultPlan: Sendable {
-    let type: CValueType
+    let type: RuntimeValueType
     let value: SwiftRuntimeValuePlan
     let invertedProtocols: UInt16
 
@@ -18,8 +18,8 @@ final class SwiftOpaqueResultPlan: Sendable {
         let layout = ABISwiftGetValueLayout(unsafeBitCast(metadata, to: UnsafeRawPointer.self))
         type =
             try classBound
-            ? CValueType(scalar: ABIValuePointer)
-            : CValueType(indirectSwiftSize: layout.size, alignment: layout.alignment)
+            ? RuntimeValueType(scalar: ABIValuePointer)
+            : RuntimeValueType(indirectSwiftSize: layout.size, alignment: layout.alignment)
         value = try SwiftRuntimeValuePlan(
             metadata: metadata,
             type: type,

@@ -116,13 +116,13 @@ struct SwiftGenericBinding: Sendable {
                 return
             }
             known[try Self.key(swiftNativeTypeName(type))] = type
-            if let tuple = SwiftTupleMetadata(type) {
+            if let tuple = RuntimeTupleMetadata(type) {
                 for element in tuple.elements { try remember(element.type) }
             }
             if let optional = type as? any NativeOptionalValue.Type {
                 try remember(optional.wrappedType)
             }
-            if let metatype = SwiftMetatypeMetadata(type), let instance = metatype.instance {
+            if let metatype = RuntimeMetatypeMetadata(type), let instance = metatype.instance {
                 try remember(instance)
             }
         }
@@ -286,7 +286,7 @@ struct SwiftGenericBinding: Sendable {
                     )
                 }
             } else if ["AnyObject", "Swift.AnyObject"].contains(conformance.name) {
-                guard types.allSatisfy({ SwiftObjectType($0) != nil }) else {
+                guard types.allSatisfy({ RuntimeObjectType($0) != nil }) else {
                     throw ABIResolutionError.signatureMismatch(
                         .init(expected: "A class type", found: types.map { String(reflecting: $0) })
                     )
@@ -333,7 +333,7 @@ struct SwiftGenericBinding: Sendable {
                     )
                 }
                 for type in try types(subject) {
-                    guard SwiftObjectType(type)?.isSubclass(of: expected) == true else {
+                    guard RuntimeObjectType(type)?.isSubclass(of: expected) == true else {
                         throw ABIResolutionError.signatureMismatch(
                             .init(expected: constraint.spelling, found: [String(reflecting: type)])
                         )
@@ -1752,7 +1752,7 @@ struct SwiftGenericBinding: Sendable {
         let sourceIsOptional = (isResult ? nativeOptional : requestedOptional) != nil
         let targetIsOptional = (isResult ? requestedOptional : nativeOptional) != nil
         guard !sourceIsOptional || targetIsOptional,
-            SwiftObjectType(source)?.isSubclass(of: target) == true
+            RuntimeObjectType(source)?.isSubclass(of: target) == true
         else { return false }
         return source != target || sourceIsOptional != targetIsOptional
     }
@@ -1850,17 +1850,17 @@ struct SwiftGenericBinding: Sendable {
     /// that `type` names, as itself or within its generic arguments, tuple
     /// elements, function types, metatypes, or parameterized existentials.
     private static func anonymousContextTypes(in type: Any.Type) throws -> [Any.Type] {
-        if let tuple = SwiftTupleMetadata(type) {
+        if let tuple = RuntimeTupleMetadata(type) {
             return try tuple.elements.flatMap { try anonymousContextTypes(in: $0.type) }
         }
         if runtimeMetadataKind(type) == .function {
-            let info = try SwiftFunctionMetadata(type)
+            let info = try RuntimeFunctionMetadata(type)
             let failure: [Any.Type] = info.extendedFlags & 1 != 0 ? [info.failure] : []
             let actor: [Any.Type] = info.globalActor.map { [$0] } ?? []
             return try ([info.result] + info.parameters + failure + actor)
                 .flatMap(anonymousContextTypes)
         }
-        if let metatype = SwiftMetatypeMetadata(type), let instance = metatype.instance {
+        if let metatype = RuntimeMetatypeMetadata(type), let instance = metatype.instance {
             return try anonymousContextTypes(in: instance)
         }
         let pointer = unsafeBitCast(type, to: UnsafeRawPointer.self)
@@ -1889,7 +1889,7 @@ struct SwiftGenericBinding: Sendable {
 
     /// The `valueABIs` layout of a closed value of a host type. Class
     /// references keep passing as pointers, with their reference conversions.
-    func explicitHostValueType(_ type: Any.Type) throws -> CValueType? {
+    func explicitHostValueType(_ type: Any.Type) throws -> RuntimeValueType? {
         type is AnyClass ? nil : try explicitValueType(type)
     }
 
@@ -1898,7 +1898,7 @@ struct SwiftGenericBinding: Sendable {
     /// has one, as runtime values lower such an Optional. Call it after
     /// `validateInferredHostValue`: an adapter payload's Optional need not
     /// match the native Optional's layout.
-    func explicitHostOptionalType(_ type: Any.Type) throws -> CValueType? {
+    func explicitHostOptionalType(_ type: Any.Type) throws -> RuntimeValueType? {
         guard let optional = type as? any NativeOptionalValue.Type else { return nil }
         let wrapped = optional.wrappedType
         guard let payload = try explicitHostLayout(wrapped) ?? explicitHostTupleType(wrapped)
@@ -1913,11 +1913,11 @@ struct SwiftGenericBinding: Sendable {
     /// The storage of a closed host tuple with an element that has a
     /// `valueABIs` layout, as an Optional payload stores it: the tuple's
     /// other elements keep their own Swift storage.
-    private func explicitHostTupleType(_ type: Any.Type) throws -> CValueType? {
-        guard let tuple = SwiftTupleMetadata(type), try hasExplicitHostField(type) else {
+    private func explicitHostTupleType(_ type: Any.Type) throws -> RuntimeValueType? {
+        guard let tuple = RuntimeTupleMetadata(type), try hasExplicitHostField(type) else {
             return nil
         }
-        func field<Element>(_ element: Element.Type) throws -> CValueType {
+        func field<Element>(_ element: Element.Type) throws -> RuntimeValueType {
             if let explicit = try explicitHostLayout(element) ?? explicitHostTupleType(element) {
                 return explicit
             }
@@ -1931,7 +1931,7 @@ struct SwiftGenericBinding: Sendable {
             return try SwiftValueSchema.host(Element.self, position: .nested).type
         }
         let fields = try tuple.elements.map { try _openExistential($0.type, do: field) }
-        func layout<Value>(_ value: Value.Type) throws -> CValueType {
+        func layout<Value>(_ value: Value.Type) throws -> RuntimeValueType {
             try tuple.layout(for: value, fields: fields)
         }
         return try _openExistential(type, do: layout)
@@ -1939,7 +1939,7 @@ struct SwiftGenericBinding: Sendable {
 
     /// The `valueABIs` layout of a validated closed host value: its own
     /// entry, or its Optional payload's.
-    func explicitHostLayout(_ type: Any.Type) throws -> CValueType? {
+    func explicitHostLayout(_ type: Any.Type) throws -> RuntimeValueType? {
         try explicitHostValueType(type) ?? explicitHostOptionalType(type)
     }
 
@@ -1952,7 +1952,7 @@ struct SwiftGenericBinding: Sendable {
         guard SwiftInferredValue.lowersByInference(type) else { return }
         func validate(_ host: Any.Type, _ native: Any.Type, inOptional: Bool) throws {
             if host == native { return }
-            if let host = SwiftTupleMetadata(host), let native = SwiftTupleMetadata(native),
+            if let host = RuntimeTupleMetadata(host), let native = RuntimeTupleMetadata(native),
                 host.elements.count == native.elements.count
             {
                 for (host, native) in zip(host.elements, native.elements) {
@@ -1976,7 +1976,7 @@ struct SwiftGenericBinding: Sendable {
     }
 
     func hasExplicitHostField(_ type: Any.Type) throws -> Bool {
-        guard let tuple = SwiftTupleMetadata(type) else { return false }
+        guard let tuple = RuntimeTupleMetadata(type) else { return false }
         return try tuple.elements.contains {
             try explicitHostLayout($0.type) != nil || hasExplicitHostField($0.type)
         }
@@ -2006,7 +2006,7 @@ struct SwiftGenericBinding: Sendable {
         return knownTypes[key]
     }
 
-    func explicitValueType(_ type: Any.Type) throws -> CValueType? {
+    func explicitValueType(_ type: Any.Type) throws -> RuntimeValueType? {
         guard let abi = valueABIs[ObjectIdentifier(type)] else { return nil }
         // Without this entry, an Optional's storage follows its payload's.
         let wrapped = (type as? any NativeOptionalValue.Type)?.wrappedType
@@ -2021,7 +2021,7 @@ struct SwiftGenericBinding: Sendable {
 
     func runtimeValuePlan(
         metadata: Any.Type,
-        type: CValueType,
+        type: RuntimeValueType,
         nativeTuple: SwiftTupleValuePlan? = nil,
         nativeClosure: SwiftGenericClosurePlan? = nil
     ) throws -> SwiftRuntimeValuePlan {
