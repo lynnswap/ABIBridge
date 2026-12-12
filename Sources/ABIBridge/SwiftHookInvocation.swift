@@ -322,7 +322,9 @@ struct SwiftHookCallbackSignature<Result, each Argument>: Sendable {
     let asyncInterface: RuntimeSwiftAsyncCallInterface?
     let contextSize: UInt32?
     init(call: SwiftCall? = nil) throws {
-        let call = try call ?? SwiftCall(signature: ((repeat each Argument) -> Result).self)
+        let call =
+            try call
+            ?? SwiftCall(signature: SwiftFunctionSignature(((repeat each Argument) -> Result).self))
         try self.init(
             values: call.values,
             parameters: call.parameters,

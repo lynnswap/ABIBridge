@@ -65,12 +65,18 @@ public struct NativeSwiftFunction<Signature>: Sendable {
     /// Calls a Swift runtime entry point that has no source declaration, with
     /// the caller's signature as its ABI.
     init(runtimeSymbol symbol: ResolvedSymbol, resolver: SymbolResolver) throws {
-        try self.init(entry: SwiftEntry(symbol: symbol), resolver: resolver, plan: nil)
+        try self.init(
+            entry: SwiftEntry(symbol: symbol),
+            signature: SwiftFunctionSignature(Signature.self),
+            resolver: resolver,
+            plan: nil
+        )
     }
 
     /// - Parameter generic: The selected declaration's call plan.
     init(
         entry: SwiftEntry,
+        signature: SwiftFunctionSignature,
         metadata: Any.Type? = nil,
         owner: NativeSwiftType? = nil,
         consumesArguments: Bool = false,
@@ -79,6 +85,7 @@ public struct NativeSwiftFunction<Signature>: Sendable {
     ) throws {
         try self.init(
             entry: entry,
+            signature: signature,
             metadata: metadata,
             owner: owner,
             consumesArguments: consumesArguments,
@@ -89,6 +96,7 @@ public struct NativeSwiftFunction<Signature>: Sendable {
 
     private init(
         entry: SwiftEntry,
+        signature: SwiftFunctionSignature,
         metadata: Any.Type? = nil,
         owner: NativeSwiftType? = nil,
         consumesArguments: Bool = false,
@@ -102,7 +110,7 @@ public struct NativeSwiftFunction<Signature>: Sendable {
         typeOwner = owner
         self.resolver = resolver
         call = try SwiftCallablePlan(
-            signature: Signature.self,
+            signature: signature,
             entry: entry,
             resolver: resolver,
             consumesArguments: consumesArguments,
@@ -432,7 +440,12 @@ extension ABIRuntime {
             selection = try select(includingSharedCache: true)
         }
         if let (entry, plan) = try selection.selected(for: declaration) {
-            return try NativeSwiftFunction(entry: entry, resolver: resolver, generic: plan)
+            return try NativeSwiftFunction(
+                entry: entry,
+                signature: description,
+                resolver: resolver,
+                generic: plan
+            )
         }
         if let failure = selection.failure ?? selection.mismatch { throw failure }
         throw ABIResolutionError.declarationNotFound(declaration)

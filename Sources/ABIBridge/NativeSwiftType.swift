@@ -729,7 +729,8 @@ public final class NativeSwiftType: Sendable, Hashable {
     // Generic packs expand caller arguments without changing the source labels.
     // Their requests keep those labels until declaration binding determines arity.
     private typealias ResolvedMember = (
-        entry: SwiftEntry, metadata: Any.Type, generic: SwiftGenericCallPlan
+        entry: SwiftEntry, metadata: Any.Type, signature: SwiftFunctionSignature,
+        generic: SwiftGenericCallPlan
     )
 
     /// Selects a member from the candidates this type declares, then those
@@ -750,12 +751,11 @@ public final class NativeSwiftType: Sendable, Hashable {
     /// complete, the spelling that selects among overloads.
     private func resolveMember(
         _ query: SwiftMemberQuery,
-        signature: Any.Type,
+        signature description: SwiftFunctionSignature,
         genericArguments: [NativeSwiftGenericArgument],
         declaredSignature: String?,
         valueABIs: [NativeSwiftType: NativeType]
     ) throws -> ResolvedMember {
-        let description = try SwiftFunctionSignature(signature)
         let isComplete = query.isComplete
         // Initializers are found in the lookup type only.
         let inherited = query.role != .initializer
@@ -963,7 +963,7 @@ public final class NativeSwiftType: Sendable, Hashable {
                             }
                         }
                     }
-                    return (entry, isProtocolMember ? metadata : owner, plan)
+                    return (entry, isProtocolMember ? metadata : owner, description, plan)
                 }
                 // A member that applies but has no selectable code still hides
                 // extension and superclass members. A protocol extension
@@ -1153,12 +1153,18 @@ public final class NativeSwiftType: Sendable, Hashable {
         signature: Any.Type
     ) throws -> ResolvedMember {
         let query = try SwiftMemberQuery(request)
-        if request.role == .getter && !query.namesSubscript {
-            try validateGetterSignature(signature)
+        let description = try SwiftFunctionSignature(signature)
+        if request.role == .getter && !query.namesSubscript && !description.parameters.isEmpty {
+            throw ABIResolutionError.signatureMismatch(
+                .init(
+                    expected: "A zero-argument getter signature",
+                    found: [String(reflecting: signature)]
+                )
+            )
         }
         return try resolveMember(
             query,
-            signature: signature,
+            signature: description,
             genericArguments: request.options.genericArguments,
             declaredSignature: request.options.declaredSignature,
             valueABIs: request.options.valueABIs
@@ -1172,6 +1178,7 @@ public final class NativeSwiftType: Sendable, Hashable {
     ) throws -> NativeSwiftMethod<Signature> {
         try NativeSwiftMethod(
             entry: member.entry,
+            signature: member.signature,
             type: self,
             receiver: receiver,
             consumesArguments: consumesArguments
@@ -1187,6 +1194,7 @@ public final class NativeSwiftType: Sendable, Hashable {
     ) throws -> NativeSwiftFunction<Signature> {
         try NativeSwiftFunction(
             entry: member.entry,
+            signature: member.signature,
             metadata: metadata,
             owner: self,
             consumesArguments: consumesArguments
@@ -1364,21 +1372,6 @@ extension ABIRuntime {
             resolver: resolver,
             genericMetadata: metadata
         )
-    }
-}
-
-extension NativeSwiftType {
-
-    private func validateGetterSignature(_ signature: Any.Type) throws {
-        let description = try SwiftFunctionSignature(signature)
-        guard description.parameters.isEmpty else {
-            throw ABIResolutionError.signatureMismatch(
-                .init(
-                    expected: "A zero-argument getter signature",
-                    found: [String(reflecting: signature)]
-                )
-            )
-        }
     }
 }
 

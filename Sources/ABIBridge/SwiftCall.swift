@@ -15,7 +15,7 @@ final class SwiftCall: Sendable {
     let parameters: SwiftGenericParameters
 
     init(
-        signature: Any.Type,
+        signature: SwiftFunctionSignature,
         trailingType: RuntimeValueType? = nil,
         consumesArguments: Bool = false,
         errorPlan: SwiftErrorPlan? = nil,
@@ -27,7 +27,6 @@ final class SwiftCall: Sendable {
         self.errorPlan = errorPlan
         self.generic = generic
         self.closure = closure
-        let signature = try SwiftFunctionSignature(signature)
         var parameters =
             try generic?.parameters ?? closure?.parameters
             ?? SwiftGenericParameters(

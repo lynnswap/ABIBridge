@@ -121,9 +121,13 @@ final class RuntimeCallInterfaceCache<Interface: Sendable>: Sendable {
             entries.append(Entry(key: key, preparation: preparation))
             return preparation
         }
+        var built = false
         let result: Interface
         do {
-            result = try preparation.result(build: build)
+            result = try preparation.result {
+                built = true
+                return try build()
+            }
         } catch {
             let retired = entries.withLock { entries in
                 var retired: [Entry] = []
@@ -137,10 +141,14 @@ final class RuntimeCallInterfaceCache<Interface: Sendable>: Sendable {
             withExtendedLifetime(retired) {}
             throw error
         }
-        let retired = entries.withLock { entries in
+        // Only the builder adds a completed entry. Hits and waiters can
+        // return without locking every preparation to check for eviction.
+        guard built else { return result }
+        let retired = entries.withLock { entries -> [Entry] in
+            guard entries.count > 64 else { return [] }
             // In-flight entries remain available to all callers. Only the
             // completed cache is bounded; active handles survive eviction.
-            var completedCount = entries.filter { $0.preparation.isCompleted }.count
+            var completedCount = entries.lazy.filter { $0.preparation.isCompleted }.count
             var retired: [Entry] = []
             entries.removeAll { entry in
                 guard completedCount > 64, entry.preparation.isCompleted else { return false }

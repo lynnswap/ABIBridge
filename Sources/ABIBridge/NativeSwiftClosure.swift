@@ -180,7 +180,7 @@ public struct NativeSwiftClosure<Signature> {
             SwiftClosureHost(factory: factory, codeLifetime: codeLifetime) {
                 let discriminator = try signature.closureDiscriminator()
                 let prepared = try SwiftCall(
-                    signature: Signature.self,
+                    signature: signature,
                     errorPlan: signature.makeErrorPlan()
                 )
                 let canonicalBody = try factory.synchronous(plan: nil, retainingCode: nil)
@@ -361,7 +361,7 @@ extension NativeSwiftClosure: SwiftClosureValue {
         }
         let discriminator = try generic?.discriminator ?? signature.closureDiscriminator()
         let prepared = try SwiftCall(
-            signature: Signature.self,
+            signature: signature,
             errorPlan: generic == nil ? signature.makeErrorPlan() : generic?.errorPlan,
             closure: generic
         )
