@@ -180,7 +180,7 @@ struct SwiftConsumer {
         let pid = try unsafe processID.unsafeInvoke()
         precondition(pid == getpid())
 
-        let images = try runtime.resolveImagesAndWait(matching: .path(url))
+        let images: [ABIBridge.NativeImage] = try runtime.resolveImagesAndWait(matching: .path(url))
         guard let image = images.first else { throw Failure.missingImage }
         let add = try runtime.resolveAndWait(
             .cxx(.function("ABIBridgeFixture::add(int, int)", as: ((Int32, Int32) -> Int32).self)),

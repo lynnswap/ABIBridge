@@ -1,11 +1,5 @@
 import ABIBridgeRuntime
 
-func swiftImplementationImage(containing address: UnsafeRawPointer) throws -> NativeImage? {
-    try withRuntimeErrors {
-        try runtimeImplementationImage(containing: address).map(NativeImage.init)
-    }
-}
-
 extension NativeSwiftGenericArgument {
     var runtimeValue: RuntimeGenericArgument {
         switch storage {
@@ -26,29 +20,25 @@ struct SwiftGenericTypeMetadata: Sendable {
     let runtime: RuntimeGenericTypeMetadata
     let arguments: [NativeSwiftGenericArgument]
     var value: Any.Type { runtime.value }
-    var images: [NativeImage] { runtime.images.map(NativeImage.init) }
+    var images: [NativeImage] { runtime.images }
 
     init(descriptor: ResolvedSymbol, arguments: [NativeSwiftGenericArgument]) throws {
-        try self.init(descriptor: SwiftNominalDescriptor(descriptor), arguments: arguments)
+        try self.init(descriptor: RuntimeNominalDescriptor(descriptor), arguments: arguments)
     }
-    init(descriptor: SwiftNominalDescriptor, arguments: [NativeSwiftGenericArgument]) throws {
+    init(descriptor: RuntimeNominalDescriptor, arguments: [NativeSwiftGenericArgument]) throws {
         self.arguments = arguments
         runtime = try withExtendedLifetime(arguments) {
-            try withRuntimeErrors {
-                try RuntimeGenericTypeMetadata(
-                    descriptor: descriptor.runtime,
-                    arguments: arguments.map(\.runtimeValue)
-                )
-            }
+            try RuntimeGenericTypeMetadata(
+                descriptor: descriptor,
+                arguments: arguments.map(\.runtimeValue)
+            )
         }
     }
     init(metadata: Any.Type, retaining images: [NativeImage] = []) throws {
-        runtime = try withRuntimeErrors {
-            try RuntimeGenericTypeMetadata(
-                metadata: metadata,
-                retaining: images.map(\.runtimeValue)
-            )
-        }
+        runtime = try RuntimeGenericTypeMetadata(
+            metadata: metadata,
+            retaining: images
+        )
         arguments = runtime.arguments.map(NativeSwiftGenericArgument.init)
     }
 }

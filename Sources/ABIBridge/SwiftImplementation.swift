@@ -8,7 +8,7 @@ final class SwiftImplementation: Sendable {
     let runtime: RuntimeImplementation
     var handle: OpaquePointer { runtime.handle }
     var owner: (any Sendable)? { runtime.owner }
-    var image: NativeImage? { runtime.image.map(NativeImage.init) }
+    var image: NativeImage? { runtime.image }
     var function: ABIUnmanagedFunction { runtime.function }
     var generation: UInt64 { runtime.generation }
     init(_ runtime: RuntimeImplementation) { self.runtime = runtime }
@@ -19,21 +19,17 @@ final class SwiftImplementation: Sendable {
         retaining owner: (any Sendable)?
     ) throws {
         guard
-            let runtime = try withRuntimeErrors({
-                try RuntimeImplementation(
-                    bits: bits,
-                    storage: storage,
-                    authentication: authentication.runtimeValue,
-                    retaining: owner
-                )
-            })
+            let runtime = try RuntimeImplementation(
+                bits: bits,
+                storage: storage,
+                authentication: authentication,
+                retaining: owner
+            )
         else { return nil }
         self.runtime = runtime
     }
     init(function: ABIUnmanagedFunction, retaining owner: (any Sendable)?) throws {
-        runtime = try withRuntimeErrors {
-            try RuntimeImplementation(function: function, retaining: owner)
-        }
+        runtime = try RuntimeImplementation(function: function, retaining: owner)
     }
 }
 
@@ -394,7 +390,7 @@ struct SwiftSlotCode {
             )
         else { throw ABIResolutionError.invalidAddress }
         let entry = try SwiftAsyncEntry(descriptor: descriptor)
-        let image = try swiftImplementationImage(containing: descriptor)
+        let image = try runtimeImplementationImage(containing: descriptor)
         implementation = try SwiftImplementation(
             function: entry.function,
             retaining: (owner, entry, image)

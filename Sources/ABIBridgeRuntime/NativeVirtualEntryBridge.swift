@@ -23,7 +23,7 @@ package func copyVirtualEntry(
 ) -> OpaquePointer? {
     do {
         guard let addressPoint, let count = Int(exactly: entryCount) else {
-            throw RuntimeResolutionError.invalidAddress
+            throw ABIResolutionError.invalidAddress
         }
         let resolver = Unmanaged<RuntimeSymbolResolver>.fromOpaque(UnsafeRawPointer(runtime))
             .takeUnretainedValue()

@@ -20,7 +20,7 @@ struct SwiftAsyncImplementation: Sendable {
         // Swift mangles a declaration's async function pointer as the
         // declaration followed by `Tu`.
         let linkageName = declaration.linkageName
-        let descriptor = try resolver.resolve(
+        let descriptor = try resolver.runtime.resolve(
             NativeDeclaration(
                 machOName: (linkageName.hasPrefix("_") ? "" : "_") + linkageName + "Tu",
                 language: .swift,
@@ -44,7 +44,7 @@ final class SwiftAsyncEntry: Sendable {
     var function: ABIUnmanagedFunction { runtime.function }
     var contextSize: UInt32 { runtime.contextSize }
     init(descriptor: UnsafeRawPointer) throws {
-        runtime = try withRuntimeErrors { try RuntimeSwiftAsyncEntry(descriptor: descriptor) }
+        runtime = try RuntimeSwiftAsyncEntry(descriptor: descriptor)
     }
 }
 
@@ -63,17 +63,15 @@ final class SwiftAsyncCallInterface: @unchecked Sendable {
         inheritsCallerIsolation: Bool,
         witnessMethod: Bool = false
     ) throws {
-        runtime = try withRuntimeErrors {
-            try RuntimeSwiftAsyncCallInterface.cached(
-                result: result.runtime,
-                parameters: parameters.map(\.runtime),
-                errorPlan: errorPlan.map {
-                    RuntimeErrorConvention(type: $0.type.runtime, isTyped: $0.isTyped)
-                },
-                inheritsCallerIsolation: inheritsCallerIsolation,
-                witnessMethod: witnessMethod
-            )
-        }
+        runtime = try RuntimeSwiftAsyncCallInterface.cached(
+            result: result.runtime,
+            parameters: parameters.map(\.runtime),
+            errorPlan: errorPlan.map {
+                RuntimeErrorConvention(type: $0.type.runtime, isTyped: $0.isTyped)
+            },
+            inheritsCallerIsolation: inheritsCallerIsolation,
+            witnessMethod: witnessMethod
+        )
     }
 }
 
@@ -338,7 +336,7 @@ final class SwiftAsyncCall: Sendable {
             )
         }
         guard let invocation else {
-            throw consumeNativeCallFailure(failure, domain: "ABIBridge.SwiftAsyncInvocation")
+            throw consumeRuntimeCallFailure(failure, domain: "ABIBridge.SwiftAsyncInvocation")
         }
         defer {
             withExtendedLifetime(

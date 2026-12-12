@@ -26,8 +26,8 @@ struct CachePublicationTests {
         )
         defer { fixture.cleanup() }
         let path = fixture.libraryURL.path
-        let scope = RuntimeImageSelector.path(fixture.libraryURL)
-        let declaration = RuntimeDeclaration(
+        let scope = ImageSelector.path(fixture.libraryURL)
+        let declaration = NativeDeclaration(
             name: "ABICacheInitializingValue",
             language: .c,
             kind: .data
@@ -35,8 +35,8 @@ struct CachePublicationTests {
         let resolver = RuntimeSymbolResolver()
         let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
         let finished = DispatchGroup()
-        let initialLookup = Mutex<Result<RuntimeSymbol, any Error>?>(nil)
-        let loaded = Mutex<Result<RuntimeImage, any Error>?>(nil)
+        let initialLookup = Mutex<Result<ResolvedSymbol, any Error>?>(nil)
+        let loaded = Mutex<Result<NativeImage, any Error>?>(nil)
         initializingImageLookup.withLock {
             $0 = {
                 let result = Result {
@@ -49,7 +49,7 @@ struct CachePublicationTests {
         }
         finished.enter()
         Thread {
-            let result = Result { try RuntimeImage.opening(path: path) }
+            let result = Result { try NativeImage.opening(path: path) }
             loaded.withLock { $0 = result }
             finished.leave()
         }.start()
@@ -60,7 +60,7 @@ struct CachePublicationTests {
         }
         try #require(entered.wait(timeout: .now() + 30) == .success)
         let original = try #require(initialLookup.withLock { $0 }).get()
-        #expect(throws: RuntimeResolutionError.imageUnavailable) {
+        #expect(throws: ABIResolutionError.imageUnavailable) {
             try resolver.resolve(declaration, in: scope, loading: .loadedOnly)
         }
         release.signal()
@@ -83,7 +83,7 @@ struct CachePublicationTests {
         )
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: intermediate)
         let resolver = RuntimeSymbolResolver()
-        let path = RuntimeImageSelector.path(alias)
+        let path = ImageSelector.path(alias)
         let original = try #require(resolver.acquireImages(path, loading: .ifNeeded).first)
         let expected = try #require(
             resolver.acquireImages(.path(second.libraryURL), loading: .ifNeeded).first
@@ -116,7 +116,7 @@ struct CachePublicationTests {
             }
             if count == 1 { resolver.removeCachedResults() }
         })
-        let path = RuntimeImageSelector.path(fixture.libraryURL)
+        let path = ImageSelector.path(fixture.libraryURL)
         let first = try #require(resolver.acquireImages(path, loading: .ifNeeded).first)
         let current = try #require(resolver.acquireImages(path, loading: .ifNeeded).first)
         #expect(current.lease !== first.lease)
@@ -129,14 +129,14 @@ struct CachePublicationTests {
         let fixture = try FixtureLibrary()
         defer { fixture.cleanup() }
         let resolver = RuntimeSymbolResolver()
-        let path = RuntimeImageSelector.path(fixture.libraryURL)
+        let path = ImageSelector.path(fixture.libraryURL)
         let first = try #require(resolver.acquireImages(path, loading: .ifNeeded).first)
         let repeated = try #require(resolver.acquireImages(path, loading: .ifNeeded).first)
         #expect(repeated.lease === first.lease)
         let inspection = try #require(resolver.acquireImages(path, loading: .loadedOnly).first)
         #expect(inspection.lease === first.lease)
         let finished = DispatchSemaphore(value: 0)
-        let acquired = Mutex<Result<RuntimeImage?, any Error>?>(nil)
+        let acquired = Mutex<Result<NativeImage?, any Error>?>(nil)
         Thread {
             let result = Result { try resolver.acquireImages(path, loading: .ifNeeded).first }
             acquired.withLock { $0 = result }
@@ -154,7 +154,7 @@ struct CachePublicationTests {
     }
 
     @Test func automaticScopeIsNotRepublishedAfterClear() throws {
-        let declaration = RuntimeDeclaration(name: "getpid", language: .c)
+        let declaration = NativeDeclaration(name: "getpid", language: .c)
         let warmup = RuntimeSymbolResolver()
         _ = try warmup.resolve(declaration)
         let publications = Mutex(0)
@@ -228,7 +228,7 @@ struct CachePublicationTests {
             Issue.record(
                 "A cleared import index was republished after its original file disappeared"
             )
-        } catch RuntimeResolutionError.metadataUnavailable {}
+        } catch ABIResolutionError.metadataUnavailable {}
         #expect((try original.matches(.init(name: "getpid", language: .c))).isEmpty == false)
     }
 
@@ -278,7 +278,7 @@ struct CachePublicationTests {
             Issue.record(
                 "A cleared virtual-entry index was republished after its original file disappeared"
             )
-        } catch RuntimeResolutionError.metadataUnavailable {}
+        } catch ABIResolutionError.metadataUnavailable {}
     }
 }
 #endif

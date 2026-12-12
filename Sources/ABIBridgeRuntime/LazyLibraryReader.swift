@@ -3,9 +3,14 @@ import Foundation
 import MachO
 import MachOKit
 
-package struct RuntimeLazySymbol: Sendable {
-    package let rawName: String?
-    package let name: String?
+/// A copied symbol name recorded by a lazy-load dependency.
+///
+/// This describes an import, not a resolved address, storage kind, or call signature.
+public struct NativeLazySymbol: Sendable {
+    /// The exact recorded spelling, or nil for an unreadable string.
+    public let rawName: String?
+    /// A demangled Swift/C++ name, or the original name without a Mach-O underscore. Nil means that the recorded string could not be read.
+    public let name: String?
 
     package init(rawName: String?) {
         self.rawName = rawName
@@ -17,13 +22,22 @@ package struct RuntimeLazySymbol: Sendable {
     }
 }
 
-package struct RuntimeLazyLibrary: Sendable {
-    package let commandOffset: UInt64
-    package let path: String?
-    package let isOptional: Bool?
-    package let areSymbolsPrebound: Bool?
-    package let isInitialized: Bool?
-    package let symbols: [RuntimeLazySymbol]?
+/// Copied diagnostics for one `LC_LAZY_LOAD_DYLIB_INFO` command.
+///
+/// Optional fields represent unavailable metadata. An empty symbols array means the command records no symbols; nil means the array could not be read. Results contain no borrowed addresses and may outlive their source image.
+public struct NativeLazyLibrary: Sendable {
+    /// Byte offset of the command from its Mach-O header.
+    public let commandOffset: UInt64
+    /// The recorded install path, including any unresolved loader tokens.
+    public let path: String?
+    /// Whether dyld allows this dependency to be absent, or nil if unknown.
+    public let isOptional: Bool?
+    /// Whether symbols were prebound, independently of library initialization.
+    public let areSymbolsPrebound: Bool?
+    /// Whether dyld's live initialized flag was nonzero when copied. Always nil for file inspection; disk contents cannot establish live state.
+    public let isInitialized: Bool?
+    /// Symbol names in their recorded order. Individual unreadable strings have nil names.
+    public let symbols: [NativeLazySymbol]?
 }
 
 // MachOKit's convenience collection drops malformed payloads and reads live
@@ -76,7 +90,7 @@ package enum LazyLibraryReader {
         }
     }
 
-    package static func read(file: URL) throws -> [RuntimeLazyLibrary] {
+    package static func read(file: URL) throws -> [NativeLazyLibrary] {
         let bytes = [UInt8](try Data(contentsOf: file))
         return try read(
             readHeader: { offset, count in
@@ -88,13 +102,13 @@ package enum LazyLibraryReader {
         )
     }
 
-    package static func read(image: RuntimeImage) throws -> [RuntimeLazyLibrary] {
+    package static func read(image: NativeImage) throws -> [NativeLazyLibrary] {
         try withExtendedLifetime(image) {
             try read(headerAddress: image.identity.headerAddress, slide: image.identity.slide)
         }
     }
 
-    package static func read(headerAddress: UInt64, slide: Int64) throws -> [RuntimeLazyLibrary] {
+    package static func read(headerAddress: UInt64, slide: Int64) throws -> [NativeLazyLibrary] {
         try read(
             readHeader: { offset, count in
                 let (address, overflow) = headerAddress.addingReportingOverflow(UInt64(offset))
@@ -125,8 +139,8 @@ package enum LazyLibraryReader {
         readHeader: (Int, Int) -> [UInt8]?,
         image: ImageAddress?,
         fileBytes: [UInt8]?
-    ) throws -> [RuntimeLazyLibrary] {
-        func invalid() -> RuntimeResolutionError {
+    ) throws -> [NativeLazyLibrary] {
+        func invalid() -> ABIResolutionError {
             .metadataUnavailable("A readable thin Mach-O header and command table are required.")
         }
         guard let headerBytes = readHeader(0, MemoryLayout<mach_header>.size) else {
@@ -190,7 +204,7 @@ package enum LazyLibraryReader {
         }
 
         return commands.map { command in
-            func unavailable() -> RuntimeLazyLibrary {
+            func unavailable() -> NativeLazyLibrary {
                 .init(
                     commandOffset: command.offset,
                     path: nil,
@@ -240,7 +254,7 @@ package enum LazyLibraryReader {
             let path = Int(exactly: layout.loadPathOffset).flatMap {
                 bytes.string($0, minimum: minimum)
             }
-            var symbols: [RuntimeLazySymbol]?
+            var symbols: [NativeLazySymbol]?
             if layout.symbolsCount == 0 {
                 symbols = []
             } else if let start = Int(exactly: layout.symbolStringArrayOffset), start >= minimum,
@@ -250,7 +264,7 @@ package enum LazyLibraryReader {
                 symbols = (0..<Int(layout.symbolsCount)).map { index in
                     let name = bytes.u32(start + index * 4).flatMap { Int(exactly: $0) }
                         .flatMap { bytes.string($0, minimum: minimum) }
-                    return RuntimeLazySymbol(rawName: name)
+                    return NativeLazySymbol(rawName: name)
                 }
             }
             var initialized: Bool?
@@ -272,7 +286,7 @@ package enum LazyLibraryReader {
                     initialized = value != 0
                 }
             }
-            return RuntimeLazyLibrary(
+            return NativeLazyLibrary(
                 commandOffset: command.offset,
                 path: path,
                 isOptional: layout.flags & 1 != 0,

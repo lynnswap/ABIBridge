@@ -106,11 +106,11 @@ extension NativeSwiftType {
             throw ABIResolutionError.declarationNotFound(displayed)
         }
         let ownerIdentity = try resolver.swiftTypeIdentity(of: metadata, in: image)
-        func candidates(includingSharedCache: Bool) throws -> [SwiftCandidate] {
+        func candidates(includingSharedCache: Bool) throws -> [RuntimeSwiftCandidate] {
             let tiers =
                 query.includesOwnerExtension ? [false, true] : [query.extensionModule != nil]
             for extensionsOnly in tiers {
-                let found = try resolver.swiftMemberCandidates(
+                let found = try resolver.runtime.swiftMemberCandidates(
                     SwiftMemberMatch(
                         path: path,
                         accessor: nil,
@@ -185,14 +185,12 @@ extension NativeSwiftType {
                 )
             )
         }
-        let plan = try withRuntimeErrors {
-            try RuntimeWritableKeyPathPlan(
-                descriptor: descriptor.runtimeValue,
-                root: metadata,
-                value: valueType.metadata,
-                keyValueCodingKey: keyValueCodingKey
-            )
-        }
+        let plan = try RuntimeWritableKeyPathPlan(
+            descriptor: descriptor,
+            root: metadata,
+            value: valueType.metadata,
+            keyValueCodingKey: keyValueCodingKey
+        )
         return (plan, descriptor.image)
     }
 

@@ -13,7 +13,7 @@ typealias SwiftExistentialRepresentation = RuntimeExistentialRepresentation
 
 extension RuntimeExistentialRepresentation {
     func valueType<Value>(for type: Value.Type) throws -> CValueType {
-        try withRuntimeErrors { CValueType(try runtimeValueType(for: type)) }
+        CValueType(try runtimeValueType(for: type))
     }
 }
 
@@ -199,7 +199,7 @@ private final class SwiftSyntheticExistentialShape: @unchecked Sendable {
                 }
                 if node.kind == "Protocol" {
                     let descriptor = SwiftProtocolDescriptor(
-                        try resolver.resolve(
+                        try resolver.runtime.resolve(
                             .init(
                                 name: "protocol descriptor for " + node.name(),
                                 language: .swift,
@@ -237,7 +237,7 @@ private final class SwiftSyntheticExistentialShape: @unchecked Sendable {
                 if let descriptor = ABISwiftTypeDescriptor(
                     unsafeBitCast(superclass.value, to: UnsafeRawPointer.self)
                 ),
-                    let image = try swiftImplementationImage(containing: descriptor)
+                    let image = try runtimeImplementationImage(containing: descriptor)
                 {
                     images.append(image)
                 }

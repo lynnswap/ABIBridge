@@ -16,7 +16,7 @@ struct RuntimeKeyPathTests {
                 keyValueCodingKey: "nativeText\0other"
             )
         } throws: { error in
-            if case RuntimeResolutionError.unsupportedDeclaration = error { return true }
+            if case ABIResolutionError.unsupportedDeclaration = error { return true }
             return false
         }
     }
@@ -77,7 +77,7 @@ struct RuntimeKeyPathTests {
                 value: String.self
             )
         } throws: { error in
-            if case RuntimeResolutionError.unsupportedDeclaration = error { return true }
+            if case ABIResolutionError.unsupportedDeclaration = error { return true }
             return false
         }
 
@@ -92,7 +92,7 @@ struct RuntimeKeyPathTests {
                 value: Int.self
             )
         } throws: { error in
-            if case RuntimeResolutionError.unsupportedDeclaration = error { return true }
+            if case ABIResolutionError.unsupportedDeclaration = error { return true }
             return false
         }
     }

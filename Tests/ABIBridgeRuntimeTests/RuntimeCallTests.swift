@@ -79,7 +79,7 @@ private final class CallStorage: @unchecked Sendable {
 
 enum CallSymbols {
     static let resolver = RuntimeSymbolResolver()
-    static func resolve(_ name: String, kind: RuntimeSymbolKind = .function) throws -> RuntimeSymbol
+    static func resolve(_ name: String, kind: NativeSymbolKind = .function) throws -> ResolvedSymbol
     {
         let anchor: @convention(c) () -> Void = runtimeTestAnchor
         let image = try #require(
@@ -96,7 +96,7 @@ enum CallSymbols {
 }
 
 private func invoke<Result>(
-    _ symbol: RuntimeSymbol,
+    _ symbol: ResolvedSymbol,
     interface: RuntimeSwiftCallInterface,
     arguments: [CallStorage],
     result: Result.Type,
@@ -342,7 +342,7 @@ struct RuntimeCallTests {
     @Test func virtualDispatchFindsTheInheritedSlotAndCurrentImplementation() throws {
         let object = RuntimeDispatchChild()
         let symbol = try CallSymbols.resolver.resolve(
-            RuntimeDeclaration(
+            NativeDeclaration(
                 name: "ABIBridgeRuntimeTests.RuntimeDispatchBase.value(Swift.Int64) -> Swift.Int64",
                 language: .swift
             ),

@@ -6,7 +6,7 @@ import Testing
 
 struct SymbolCandidateTests {
     @Test func combinedExtractionPreservesIndependentRawCandidateMatching() {
-        let groups: [[RuntimeDeclaration]] = [
+        let groups: [[NativeDeclaration]] = [
             [
                 .init(machOName: "_café", language: .c),
                 .init(machOName: "_name\0suffix", language: .c),
@@ -131,7 +131,7 @@ struct SymbolCandidateTests {
         #expect(try index.resolve(second, source: .sharedCache) != nil)
         let data = SymbolQuery(.init(name: "ABIFirst", language: .c, kind: .data))
         #expect(index.hasSharedCacheSymbols(for: data))
-        #expect(throws: RuntimeResolutionError.invalidAddress) {
+        #expect(throws: ABIResolutionError.invalidAddress) {
             try index.resolve(data, source: .sharedCache)
         }
     }

@@ -24,7 +24,7 @@ struct SwiftFunctionMetadata: Sendable {
         )
     }
     init(_ type: Any.Type) throws {
-        runtime = try withRuntimeErrors { try RuntimeFunctionMetadata(type) }
+        runtime = try RuntimeFunctionMetadata(type)
     }
 }
 
@@ -99,7 +99,7 @@ struct SwiftFunctionSignature: Sendable {
     /// function's formal types also rejects values that closure signatures
     /// do not support, on every architecture.
     func closureDiscriminator() throws -> UInt16 {
-        RuntimePointerAuthentication.swiftClosureDiscriminator(try closureAuthDescription())
+        NativePointerAuthentication.swiftClosureDiscriminator(try closureAuthDescription())
     }
 
     func closureAuthDescription() throws -> String {

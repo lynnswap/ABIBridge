@@ -7,7 +7,7 @@ package struct RuntimeSwiftProtocolDescriptor: Sendable {
     private static let descriptors = Mutex<[UInt64: Self]>([:])
 
     package static func cached(
-        symbol: RuntimeSymbol,
+        symbol: ResolvedSymbol,
         resolver: RuntimeSymbolResolver
     ) throws -> Self {
         if let cached = descriptors.withLock({ $0[symbol.address] }) { return cached }
@@ -33,18 +33,18 @@ package struct RuntimeSwiftProtocolDescriptor: Sendable {
         package let flags: UInt32
     }
 
-    package let symbol: RuntimeSymbol
+    package let symbol: ResolvedSymbol
     package let protocolName: String
     package let requirements: [Requirement]
 
-    package init(symbol: RuntimeSymbol, resolver: RuntimeSymbolResolver) throws {
+    package init(symbol: ResolvedSymbol, resolver: RuntimeSymbolResolver) throws {
         self.symbol = symbol
         let prefix = "protocol descriptor for "
         let spelling =
             DeclarationKey.demangle(symbol.linkageName, language: .swift)
             ?? symbol.declaration.name
         guard spelling.hasPrefix(prefix) else {
-            throw RuntimeResolutionError.unsupportedDeclaration(
+            throw ABIResolutionError.unsupportedDeclaration(
                 "Expected a Swift protocol descriptor, found \(spelling)."
             )
         }
@@ -53,18 +53,18 @@ package struct RuntimeSwiftProtocolDescriptor: Sendable {
         requirements = try unsafe symbol.withUnsafeAddress { address in
             let layout = RuntimeProtocolLayout(address)
             guard address.loadUnaligned(as: UInt32.self) & 0x10000 == 0 else {
-                throw RuntimeResolutionError.unsupportedDeclaration(
+                throw ABIResolutionError.unsupportedDeclaration(
                     "\(protocolName) must be class-bound to create a protocol value."
                 )
             }
             guard layout.associatedTypes.isEmpty else {
-                throw RuntimeResolutionError.unsupportedDeclaration(
+                throw ABIResolutionError.unsupportedDeclaration(
                     "\(protocolName) has associated types; protocol values require a protocol without associated types."
                 )
             }
             for requirement in layout.requirements {
                 if requirement.isInheritedProtocol {
-                    throw RuntimeResolutionError.unsupportedDeclaration(
+                    throw ABIResolutionError.unsupportedDeclaration(
                         "\(protocolName) inherits another protocol; inherited protocol values are not supported."
                     )
                 }
@@ -76,7 +76,7 @@ package struct RuntimeSwiftProtocolDescriptor: Sendable {
                     subject.load(as: UInt8.self) == 120,
                     subject.load(fromByteOffset: 1, as: UInt8.self) == 0
                 else {
-                    throw RuntimeResolutionError.unsupportedDeclaration(
+                    throw ABIResolutionError.unsupportedDeclaration(
                         "\(protocolName) has unsupported generic or superclass requirements."
                     )
                 }
@@ -85,7 +85,7 @@ package struct RuntimeSwiftProtocolDescriptor: Sendable {
             let entries = layout.witnessRequirements
             for (index, requirement) in entries.enumerated() {
                 guard requirement.kind == 1, requirement.isInstance, !requirement.isAsync else {
-                    throw RuntimeResolutionError.unsupportedDeclaration(
+                    throw ABIResolutionError.unsupportedDeclaration(
                         "\(protocolName) requirement \(index + 1) must be a synchronous instance method."
                     )
                 }
@@ -109,7 +109,7 @@ package struct RuntimeSwiftProtocolDescriptor: Sendable {
                     let identity = identities[index].first,
                     let name = DeclarationKey.demangle(identity, language: .swift)
                 else {
-                    throw RuntimeResolutionError.metadataUnavailable(
+                    throw ABIResolutionError.metadataUnavailable(
                         "The identity of \(protocolName) requirement \(index + 1) is not uniquely established by its method descriptor or original conformance witnesses."
                     )
                 }
@@ -126,11 +126,11 @@ package struct RuntimeSwiftProtocolDescriptor: Sendable {
     private static func completeRequirementIdentities(
         _ identities: inout [Set<String>],
         protocolAddress: UnsafeRawPointer,
-        image: RuntimeImage,
+        image: NativeImage,
         resolver: RuntimeSymbolResolver
     ) throws {
-        var visited: Set<RuntimeImageIdentity> = []
-        func inspect(_ image: RuntimeImage) throws {
+        var visited: Set<NativeImageIdentity> = []
+        func inspect(_ image: NativeImage) throws {
             guard visited.insert(image.identity).inserted else { return }
             let anchor = UnsafeRawPointer(bitPattern: UInt(image.identity.headerAddress))!
             let count = ABISwiftImageConformanceDescriptors(anchor, protocolAddress, nil, 0)

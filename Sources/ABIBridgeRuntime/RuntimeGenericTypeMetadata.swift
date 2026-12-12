@@ -9,26 +9,26 @@ import Darwin
 
 package func runtimeImplementationImage(
     containing address: UnsafeRawPointer
-) throws -> RuntimeImage? {
+) throws -> NativeImage? {
     var info = Dl_info()
     guard dladdr(address, &info) != 0, let path = info.dli_fname else { return nil }
-    return try RuntimeImage.opening(path: String(cString: path), loading: .loadedOnly)
+    return try NativeImage.opening(path: String(cString: path), loading: .loadedOnly)
 }
 
 /// Complete nominal metadata together with the dependencies used to form it.
 package struct RuntimeGenericTypeMetadata: Sendable {
     package let value: Any.Type
     package let arguments: [RuntimeGenericArgument]
-    package let images: [RuntimeImage]
+    package let images: [NativeImage]
 
-    package init(descriptor: RuntimeSymbol, arguments: [RuntimeGenericArgument]) throws {
+    package init(descriptor: ResolvedSymbol, arguments: [RuntimeGenericArgument]) throws {
         try self.init(descriptor: RuntimeNominalDescriptor(descriptor), arguments: arguments)
     }
 
     package init(descriptor: RuntimeNominalDescriptor, arguments: [RuntimeGenericArgument]) throws {
         func scalar(_ argument: RuntimeGenericArgument) throws -> UnsafeRawPointer {
             guard case .type(let type) = argument else {
-                throw RuntimeResolutionError.signatureMismatch(
+                throw ABIResolutionError.signatureMismatch(
                     .init(
                         expected: "Scalar elements in a Swift type pack",
                         found: ["A nested pack"]
@@ -56,7 +56,7 @@ package struct RuntimeGenericTypeMetadata: Sendable {
         }
         guard let result else {
             let error = consumeRuntimeCallFailure(failure, domain: "ABIBridge.SwiftMetadata")
-            throw RuntimeResolutionError.metadataUnavailable(error.localizedDescription)
+            throw ABIResolutionError.metadataUnavailable(error.localizedDescription)
         }
         try self.init(
             adopting: result,
@@ -65,7 +65,7 @@ package struct RuntimeGenericTypeMetadata: Sendable {
         )
     }
 
-    package init(metadata: Any.Type, retaining images: [RuntimeImage] = []) throws {
+    package init(metadata: Any.Type, retaining images: [NativeImage] = []) throws {
         var failure: OpaquePointer?
         guard
             let result = ABICopySwiftTypeMetadata(
@@ -74,7 +74,7 @@ package struct RuntimeGenericTypeMetadata: Sendable {
             )
         else {
             let error = consumeRuntimeCallFailure(failure, domain: "ABIBridge.SwiftMetadata")
-            throw RuntimeResolutionError.metadataUnavailable(error.localizedDescription)
+            throw ABIResolutionError.metadataUnavailable(error.localizedDescription)
         }
         let arguments: [RuntimeGenericArgument] = (0..<ABISwiftTypeMetadataArgumentCount(result))
             .map { index in
@@ -96,7 +96,7 @@ package struct RuntimeGenericTypeMetadata: Sendable {
     private init(
         adopting result: OpaquePointer,
         arguments: [RuntimeGenericArgument],
-        images owners: [RuntimeImage] = []
+        images owners: [NativeImage] = []
     ) throws {
         defer { ABIReleaseSwiftTypeMetadata(result) }
         value = unsafeBitCast(ABISwiftTypeMetadataValue(result)!, to: Any.Type.self)

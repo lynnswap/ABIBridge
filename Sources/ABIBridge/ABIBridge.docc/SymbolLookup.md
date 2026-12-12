@@ -2,6 +2,10 @@
 
 Resolve a declaration in a selected image and keep its code or data alive while using it.
 
+## Updating an existing client
+
+Keep using `import ABIBridge`. The module re-exports the lookup types defined in `ABIBridgeRuntime`, including ``NativeDeclaration``, ``NativeSymbolRequest``, ``NativeImage``, ``ResolvedSymbol``, ``NativePointerAuthentication`` and ``ABIResolutionError``. Rebuild clients compiled against the previous definitions. If you use fully qualified names from reflection, update the module prefix for these types, image selectors and metadata, and lazy library records to `ABIBridgeRuntime`.
+
 ## Choose a search scope
 
 The default automatic scope of ``ABIRuntime`` searches images already loaded in the process. Explicit framework, executable-path, and install-name scopes acquire their target by default. Use `loading: .loadedOnly` to keep lookup from requesting loading or initialization. See <doc:ImageLoading> for dyld path rules and ownership.

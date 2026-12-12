@@ -80,8 +80,8 @@ extension SymbolResolver {
         provider: ImageSelector?,
         owner: (any Sendable)?
     ) throws -> SwiftReplacementStorage {
-        let selection = try ImportedFunctionSelection(
-            resolver: self,
+        let selection = try RuntimeImportedFunctionSelection(
+            resolver: self.runtime,
             declaration: target.declaration,
             symbols: target.importedSymbols,
             importer: importer,

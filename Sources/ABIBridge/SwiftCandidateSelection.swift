@@ -24,10 +24,10 @@ struct SwiftCandidateSelection<Value> {
     ///     returns nil when the candidate does not apply. A signature mismatch
     ///     also means it does not apply. Code is selected only afterwards.
     init(
-        _ candidates: [SwiftCandidate],
+        _ candidates: [RuntimeSwiftCandidate],
         namesDeclaration: Bool = false,
-        dispatch: ((SwiftCandidate) throws -> SwiftEntry?)? = nil,
-        accept: (SwiftCandidate, SwiftEntry) throws -> Value?
+        dispatch: ((RuntimeSwiftCandidate) throws -> SwiftEntry?)? = nil,
+        accept: (RuntimeSwiftCandidate, SwiftEntry) throws -> Value?
     ) {
         for candidate in Self.distinct(candidates) {
             let value: Value
@@ -99,7 +99,7 @@ struct SwiftCandidateSelection<Value> {
                 expected: "A declaration compatible with the requested signature",
                 found: mismatches.map {
                     $0.mismatch.inContext($0.declaration, at: $0.mismatch.position)
-                        .runtimeValue.summary
+                        .summary
                 }
             )
         )
@@ -154,7 +154,7 @@ struct SwiftCandidateSelection<Value> {
     }
 
     // A declaration's code and its dispatch thunk in one image share an identity.
-    private static func distinct(_ candidates: [SwiftCandidate]) -> [SwiftCandidate] {
+    private static func distinct(_ candidates: [RuntimeSwiftCandidate]) -> [RuntimeSwiftCandidate] {
         let implemented = Set(candidates.lazy.filter(\.record.runsOwnCode).map(SwiftDeclarationKey.init))
         return candidates.filter {
             $0.record.runsOwnCode || !implemented.contains(SwiftDeclarationKey($0))
@@ -165,7 +165,7 @@ struct SwiftCandidateSelection<Value> {
 private struct SwiftDeclarationKey: Hashable {
     let identity: String
     let image: NativeImage
-    init(_ candidate: SwiftCandidate) {
+    init(_ candidate: RuntimeSwiftCandidate) {
         identity = candidate.record.identity
         image = candidate.symbol.image
     }

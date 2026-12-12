@@ -6,7 +6,7 @@ package func consumeRuntimeCallFailure(
     domain: String = "ABIBridge.CInvocation"
 ) -> any Error {
     guard let failure else {
-        return RuntimeResolutionError.metadataUnavailable(
+        return ABIResolutionError.metadataUnavailable(
             "The native call interface returned no failure details."
         )
     }

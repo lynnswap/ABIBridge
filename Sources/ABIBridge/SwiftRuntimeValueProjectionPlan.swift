@@ -19,8 +19,8 @@ struct SwiftRuntimeValueProjectionPlan: Sendable {
             return
         }
         try Self.validateFunctionStorage(payload)
-        let runtime = try withRuntimeErrors { try RuntimeEnumMetadata(enumType.metadata) }
-        let syntax = try withRuntimeErrors { try runtime.copyPayloadSyntax(at: caseIndex) }
+        let runtime = try RuntimeEnumMetadata(enumType.metadata)
+        let syntax = try runtime.copyPayloadSyntax(at: caseIndex)
         let context = try SwiftGenericTypeContext(metadata: enumType.metadata)
         let formal = try SwiftFormalType(SwiftSyntax(adopting: syntax).root)
             .qualifyingAssociatedTypes(using: context.conformances)

@@ -20,9 +20,9 @@ struct SymbolIndexStorageTests {
         let runtime = RuntimeSymbolResolver()
         let image = try #require(try runtime.images(matching: .path(fixture.libraryURL)).first)
         let index = SymbolIndex(image: image)
-        let ordinary = RuntimeDeclaration(name: module + ".echo() -> Swift.Int", language: .swift)
-        let member = RuntimeDeclaration(name: "Swift.Int.café() -> Swift.Int", language: .swift)
-        func extensionMembers(_ declaration: RuntimeDeclaration) -> [RuntimeSwiftCandidate] {
+        let ordinary = NativeDeclaration(name: module + ".echo() -> Swift.Int", language: .swift)
+        let member = NativeDeclaration(name: "Swift.Int.café() -> Swift.Int", language: .swift)
+        func extensionMembers(_ declaration: NativeDeclaration) -> [RuntimeSwiftCandidate] {
             index.swiftDeclarationCandidates(
                 SymbolQuery(declaration),
                 source: .image,
@@ -37,7 +37,7 @@ struct SymbolIndexStorageTests {
                 let symbol = try #require(try index.resolve(ordinary, source: .image))
                 #expect(symbol.image.identity == image.identity)
             }
-            let stringMember = RuntimeDeclaration(
+            let stringMember = NativeDeclaration(
                 name: "Swift.String.café() -> Swift.Int",
                 language: .swift
             )
@@ -50,12 +50,12 @@ struct SymbolIndexStorageTests {
         defer { fixture.cleanup() }
         let runtime = RuntimeSymbolResolver()
         let image = try #require(try runtime.images(matching: .path(fixture.libraryURL)).first)
-        let declaration = RuntimeDeclaration(name: "ABICacheFixture::add(int, int)", language: .cxx)
+        let declaration = NativeDeclaration(name: "ABICacheFixture::add(int, int)", language: .cxx)
         let expected = try fixture.address(kind: 0)
         let index = SymbolIndex(image: image)
         #expect(index.matches(declaration).isEmpty)
         #expect(try index.resolve(declaration, source: .sharedCache) == nil)
-        let exact = RuntimeDeclaration(machOName: "__ZN15ABICacheFixture3addEii", language: .cxx)
+        let exact = NativeDeclaration(machOName: "__ZN15ABICacheFixture3addEii", language: .cxx)
         #expect(index.matches(exact).isEmpty)
         #expect(try index.resolve(exact, source: .sharedCache) == nil)
         index.appendSharedCacheSymbols(

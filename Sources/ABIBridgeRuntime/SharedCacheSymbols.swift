@@ -38,12 +38,12 @@ package final class SharedCacheSymbols {
         private let slide: Int64
         private let readers: [Reader]
         // Complete image captures can serve multiple declarations in one traversal.
-        package let imageIdentity: RuntimeImageIdentity?
+        package let imageIdentity: NativeImageIdentity?
 
         package init(
             slide: Int64,
             readers: [Reader],
-            imageIdentity: RuntimeImageIdentity? = nil
+            imageIdentity: NativeImageIdentity? = nil
         ) {
             self.slide = slide
             self.readers = readers
@@ -88,7 +88,7 @@ package final class SharedCacheSymbols {
 
     // Capture dyld/cache discovery and file owners before publishing a shared
     // scan. Readers below only visit the captured table or mapped file range.
-    package func capture(in image: RuntimeImage, source: Source) -> CapturedSymbols? {
+    package func capture(in image: NativeImage, source: Source) -> CapturedSymbols? {
         let macho = MachOImage(
             ptr: UnsafePointer<mach_header>(bitPattern: UInt(image.identity.headerAddress))!
         )

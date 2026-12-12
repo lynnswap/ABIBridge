@@ -8,13 +8,11 @@ final class CCallInterface: Sendable {
     let runtime: RuntimeCCallInterface
     var handle: OpaquePointer { runtime.handle }
     init(result: CValueType, parameters: [CValueType], fixedParameterCount: Int? = nil) throws {
-        runtime = try withRuntimeErrors {
-            try RuntimeCCallInterface.cached(
-                result: result.runtime,
-                parameters: parameters.map(\.runtime),
-                fixedParameterCount: fixedParameterCount
-            )
-        }
+        runtime = try RuntimeCCallInterface.cached(
+            result: result.runtime,
+            parameters: parameters.map(\.runtime),
+            fixedParameterCount: fixedParameterCount
+        )
     }
 }
 
@@ -92,7 +90,7 @@ struct CFunctionCall<Result, each Argument>: Sendable {
                     addresses.baseAddress,
                     &failure
                 )
-                guard success else { throw consumeNativeCallFailure(failure) }
+                guard success else { throw consumeRuntimeCallFailure(failure) }
                 return try result.decode(output, retaining: owner)
             }
         }
@@ -221,7 +219,7 @@ extension ABIRuntime {
     ) throws -> NativeFunction<Result, repeat each Argument> {
         let declaration = request.declaration
         return try NativeFunction(
-            symbol: resolver.resolve(
+            symbol: resolver.runtime.resolve(
                 declaration.nativeDeclaration,
                 in: scope,
                 loading: loading

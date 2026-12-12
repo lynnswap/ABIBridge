@@ -3,10 +3,10 @@ import ABIBridgeCore.Backend
 import Foundation
 
 private final class NativeSymbolBox {
-    let symbol: RuntimeSymbol
+    let symbol: ResolvedSymbol
     let path: UnsafeMutablePointer<CChar>
 
-    init(_ symbol: RuntimeSymbol) {
+    init(_ symbol: ResolvedSymbol) {
         self.symbol = symbol
         path = strdup(symbol.image.path)!
     }
@@ -17,19 +17,19 @@ private final class NativeSymbolBox {
 package func nativeFailure(_ error: Error) -> OpaquePointer {
     let code: Int32
     switch error {
-    case RuntimeResolutionError.imageUnavailable: code = Int32(ABIFailureImageUnavailable)
-    case RuntimeResolutionError.imageNotLoaded: code = Int32(ABIFailureImageNotLoaded)
-    case RuntimeResolutionError.imageLoadFailed: code = Int32(ABIFailureImageLoadFailed)
-    case RuntimeResolutionError.ambiguousImage: code = Int32(ABIFailureAmbiguousImage)
-    case RuntimeResolutionError.invalidImageTarget: code = Int32(ABIFailureInvalidRequest)
-    case RuntimeResolutionError.declarationNotFound: code = Int32(ABIFailureDeclarationNotFound)
-    case RuntimeResolutionError.ambiguousDeclaration: code = Int32(ABIFailureAmbiguousDeclaration)
-    case RuntimeResolutionError.signatureMismatch: code = Int32(ABIFailureSignatureMismatch)
-    case RuntimeResolutionError.unsupportedDeclaration:
+    case ABIResolutionError.imageUnavailable: code = Int32(ABIFailureImageUnavailable)
+    case ABIResolutionError.imageNotLoaded: code = Int32(ABIFailureImageNotLoaded)
+    case ABIResolutionError.imageLoadFailed: code = Int32(ABIFailureImageLoadFailed)
+    case ABIResolutionError.ambiguousImage: code = Int32(ABIFailureAmbiguousImage)
+    case ABIResolutionError.invalidImageTarget: code = Int32(ABIFailureInvalidRequest)
+    case ABIResolutionError.declarationNotFound: code = Int32(ABIFailureDeclarationNotFound)
+    case ABIResolutionError.ambiguousDeclaration: code = Int32(ABIFailureAmbiguousDeclaration)
+    case ABIResolutionError.signatureMismatch: code = Int32(ABIFailureSignatureMismatch)
+    case ABIResolutionError.unsupportedDeclaration:
         code = Int32(ABIFailureUnsupportedDeclaration)
-    case RuntimeResolutionError.metadataUnavailable: code = Int32(ABIFailureMetadataUnavailable)
-    case RuntimeResolutionError.imageChanged: code = Int32(ABIFailureImageChanged)
-    case RuntimeResolutionError.invalidAddress: code = Int32(ABIFailureInvalidAddress)
+    case ABIResolutionError.metadataUnavailable: code = Int32(ABIFailureMetadataUnavailable)
+    case ABIResolutionError.imageChanged: code = Int32(ABIFailureImageChanged)
+    case ABIResolutionError.invalidAddress: code = Int32(ABIFailureInvalidAddress)
     case is InvalidNativeRequest: code = Int32(ABIFailureInvalidRequest)
     default: code = Int32(ABIFailureOther)
     }
@@ -98,7 +98,7 @@ package func nativeResolveCXXVTable(
 ) -> OpaquePointer? {
     error?.pointee = nil
     do {
-        let declaration = RuntimeDeclaration(vtableFor: String(cString: typeName))
+        let declaration = NativeDeclaration(vtableFor: String(cString: typeName))
         let imageSelector = try nativeImageSelector(scope: scope.scope, selector: scope.selector)
         let symbol = try borrowed(runtime, as: RuntimeSymbolResolver.self).resolve(
             declaration,
@@ -112,12 +112,22 @@ package func nativeResolveCXXVTable(
     }
 }
 
-extension RuntimeSymbol {
-    @unsafe package init(retainingNativeHandle handle: OpaquePointer) {
+extension ResolvedSymbol {
+    /// Acquires a Swift symbol from a borrowed native inspection handle.
+    ///
+    /// The handle must be a live, non-null `ABIResolvedSymbol *` returned by this library and remain alive during this call. This initializer does not consume its reference. The result independently retains the same image and metadata without repeating lookup; the native handle can then be released.
+    ///
+    /// - Parameter handle: A borrowed symbol from the C inspection interface.
+    @unsafe public init(retainingNativeHandle handle: OpaquePointer) {
         self = borrowed(handle, as: NativeSymbolBox.self).symbol
     }
 
-    @unsafe package func copyNativeHandle() -> OpaquePointer {
+    /// Creates an owned native inspection handle for this resolved symbol.
+    ///
+    /// The returned `ABIResolvedSymbol *` owns one reference. Transfer it to a native owner or release it exactly once with `ABIReleaseResolvedSymbol`. It retains this symbol's image and metadata independently of the Swift value and runtime caches, without repeating lookup.
+    ///
+    /// - Returns: An owned, non-null C inspection handle.
+    @unsafe public func copyNativeHandle() -> OpaquePointer {
         retained(NativeSymbolBox(self))
     }
 }
@@ -167,7 +177,7 @@ package func nativeResolvedSymbolKind(_ symbol: OpaquePointer) -> Int32 {
 package func nativeResolvedSymbolLanguage(_ symbol: OpaquePointer) -> Int32 {
     switch borrowed(symbol, as: NativeSymbolBox.self).symbol.declaration.language {
     case .swift: Int32(ABILanguageSwift)
-    case .objectiveC: Int32(ABILanguageObjectiveC)
+    case .objc: Int32(ABILanguageObjectiveC)
     case .c: Int32(ABILanguageC)
     case .cxx: Int32(ABILanguageCXX)
     }
@@ -178,19 +188,19 @@ private func nativeDeclaration(
     language: Int32,
     kind: Int32,
     nameForm: Int32 = Int32(ABINameSource)
-) throws -> RuntimeDeclaration {
+) throws -> NativeDeclaration {
     guard let name else {
         throw InvalidNativeRequest(description: "A declaration name is required.")
     }
-    let sourceLanguage: RuntimeLanguage
+    let sourceLanguage: NativeLanguage
     switch language {
     case Int32(ABILanguageSwift): sourceLanguage = .swift
-    case Int32(ABILanguageObjectiveC): sourceLanguage = .objectiveC
+    case Int32(ABILanguageObjectiveC): sourceLanguage = .objc
     case Int32(ABILanguageC): sourceLanguage = .c
     case Int32(ABILanguageCXX): sourceLanguage = .cxx
     default: throw InvalidNativeRequest(description: "Unknown source language: \(language)")
     }
-    let symbolKind: RuntimeSymbolKind
+    let symbolKind: NativeSymbolKind
     switch kind {
     case Int32(ABISymbolFunction): symbolKind = .function
     case Int32(ABISymbolData): symbolKind = .data
@@ -198,10 +208,10 @@ private func nativeDeclaration(
     default: throw InvalidNativeRequest(description: "Unknown symbol kind: \(kind)")
     }
 
-    guard let form = RuntimeSymbolNameForm(rawValue: nameForm) else {
+    guard let form = NativeSymbolNameForm(rawValue: nameForm) else {
         throw InvalidNativeRequest(description: "Unknown name representation: \(nameForm)")
     }
-    return RuntimeDeclaration(
+    return NativeDeclaration(
         name: String(cString: name),
         language: sourceLanguage,
         kind: symbolKind,
@@ -212,8 +222,8 @@ private func nativeDeclaration(
 private func nativeImageSelector(
     scope: Int32,
     selector: UnsafePointer<CChar>?
-) throws -> RuntimeImageSelector {
-    let imageSelector: RuntimeImageSelector
+) throws -> ImageSelector {
+    let imageSelector: ImageSelector
     switch scope {
     case Int32(ABIImageAutomatic): imageSelector = .automatic
     case Int32(ABIImageFramework), Int32(ABIImagePath), Int32(ABIImageInstallName):
@@ -234,8 +244,8 @@ private func nativeImageSelector(
     return imageSelector
 }
 
-private func nativeLoadingPolicy(_ value: Int32) throws -> RuntimeImageLoadingPolicy {
-    guard let policy = RuntimeImageLoadingPolicy(rawValue: value) else {
+private func nativeLoadingPolicy(_ value: Int32) throws -> ImageLoadingPolicy {
+    guard let policy = ImageLoadingPolicy(rawValue: value) else {
         throw InvalidNativeRequest(description: "Unknown image loading policy: \(value)")
     }
     return policy
@@ -377,7 +387,7 @@ package func monitorImportedFunction(
     )
 }
 
-private func nativeRequest(_ request: ABISymbolRequest) throws -> RuntimeSymbolRequest {
+private func nativeRequest(_ request: ABISymbolRequest) throws -> NativeSymbolRequest {
     guard request.alternativeCount >= 0, request.imageScopeCount >= 0, request.fallbackCount >= 0,
         request.alternativeCount == 0 || request.alternatives != nil,
         request.fallbackCount == 0 || request.fallbacks != nil,
@@ -410,7 +420,7 @@ private func nativeRequest(_ request: ABISymbolRequest) throws -> RuntimeSymbolR
                 nameForm: $0.nameForm
             )
         }
-    return RuntimeSymbolRequest(
+    return NativeSymbolRequest(
         declaration,
         alternatives: alternatives,
         fallbacks: fallbacks,

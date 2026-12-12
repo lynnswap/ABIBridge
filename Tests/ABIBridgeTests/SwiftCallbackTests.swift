@@ -61,7 +61,7 @@ private func makeSwiftTestCallback(
         )
     else {
         owner.release(); context.release()
-        throw consumeNativeCallFailure(error)
+        throw consumeRuntimeCallFailure(error)
     }
     return callback
 }
@@ -84,7 +84,7 @@ private func withSwiftVirtualCallback(
         .swift(.symbol(type.name + "." + method)),
         in: fixture.providerScope
     )
-    let entry = try SwiftClassDispatch(
+    let entry = try RuntimeClassDispatch(
         metadata: type.metadata,
         entry: SwiftEntry(symbol: symbol),
         resolver: type.resolver,
@@ -158,7 +158,7 @@ private func callbackArgument<T>(_ call: OpaquePointer, _ index: Int, as: T.Type
     var error: OpaquePointer?
     guard ABISwiftIncomingReadArgument(call, index, storage.address, MemoryLayout<T>.size, &error)
     else {
-        throw consumeNativeCallFailure(error)
+        throw consumeRuntimeCallFailure(error)
     }
     return storage.address.load(as: T.self)
 }
@@ -169,7 +169,7 @@ private func callbackResult<T>(_ call: OpaquePointer, as: T.Type) throws -> T {
     )
     var error: OpaquePointer?
     guard ABISwiftIncomingCopyResult(call, storage.address, MemoryLayout<T>.size, &error) else {
-        throw consumeNativeCallFailure(error)
+        throw consumeRuntimeCallFailure(error)
     }
     return storage.address.load(as: T.self)
 }
@@ -181,7 +181,7 @@ private func assignCallbackResult<T>(_ call: OpaquePointer, _ value: T) throws {
     storage.initialize(value)
     var error: OpaquePointer?
     guard ABISwiftIncomingSetResult(call, storage.address, MemoryLayout<T>.size, &error) else {
-        throw consumeNativeCallFailure(error)
+        throw consumeRuntimeCallFailure(error)
     }
     storage.relinquishValue()
 }
@@ -203,7 +203,7 @@ private func proceedCallback<T>(_ call: OpaquePointer, _ argument: T) throws {
                 &error
             )
         })
-    else { throw consumeNativeCallFailure(error) }
+    else { throw consumeRuntimeCallFailure(error) }
 }
 
 private final class SwiftCallbackCallHandles: @unchecked Sendable {
@@ -231,7 +231,7 @@ private func invokeTestCallback(_ handles: SwiftCallbackCallHandles, _ input: In
             )
         }
     }
-    guard ok else { throw consumeNativeCallFailure(error) }
+    guard ok else { throw consumeRuntimeCallFailure(error) }
     return result
 }
 
@@ -584,7 +584,7 @@ struct SwiftCallbackTests {
                         &error
                     )
                 })
-            else { throw consumeNativeCallFailure(error) }
+            else { throw consumeRuntimeCallFailure(error) }
             var result = try callbackResult(call, as: CallbackTestMixed.self)
             #expect(result.a == 1046 && result.b == 40.75 && result.c == 2082 && result.d == 81.5)
             result.a += 7; result.d += 0.5
@@ -697,7 +697,9 @@ struct SwiftCallbackTests {
             in: fixture.providerScope
         )
         #expect(try unsafe oracle.unsafeInvoke(40) == 41)
-        let image = try #require(try SymbolResolver().images(matching: fixture.callerScope).first)
+        let image = try #require(
+            try RuntimeSymbolResolver().images(matching: fixture.callerScope).first
+        )
         let references = try ImportIndex(image: image).matches(direct.symbol.declaration)
         try #require(references.count == 1)
         let reference = references[0]

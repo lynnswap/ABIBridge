@@ -52,7 +52,7 @@ struct ImageMetadataTests {
     func malformedFunctionStartsThrow(payload: [UInt8]) throws {
         let fixture = ImageMetadataFixture(payload: payload)
         fixture.withImage { address, slide in
-            #expect(throws: RuntimeResolutionError.self) {
+            #expect(throws: ABIResolutionError.self) {
                 try ImageMetadataReader.read(headerAddress: address, slide: slide)
             }
         }
@@ -63,7 +63,7 @@ struct ImageMetadataTests {
         var fixture = ImageMetadataFixture(preferredAddress: 0)
         fixture.store(textAddress, at: fixture.headerSize + 24)
         fixture.withImage { address, slide in
-            #expect(throws: RuntimeResolutionError.self) {
+            #expect(throws: ABIResolutionError.self) {
                 try ImageMetadataReader.read(headerAddress: address, slide: slide)
             }
         }
@@ -73,14 +73,14 @@ struct ImageMetadataTests {
         var fixture = ImageMetadataFixture()
         fixture.store(UInt64.max, at: fixture.sectionOffset + 40)
         fixture.withImage { address, slide in
-            #expect(throws: RuntimeResolutionError.self) {
+            #expect(throws: ABIResolutionError.self) {
                 try ImageMetadataReader.read(headerAddress: address, slide: slide)
             }
         }
         fixture = ImageMetadataFixture()
         fixture.store(UInt32(3), at: fixture.headerSize + 64)
         fixture.withImage { address, slide in
-            #expect(throws: RuntimeResolutionError.self) {
+            #expect(throws: ABIResolutionError.self) {
                 try ImageMetadataReader.read(headerAddress: address, slide: slide)
             }
         }
@@ -90,18 +90,18 @@ struct ImageMetadataTests {
         var fixture = ImageMetadataFixture()
         fixture.store(UInt64(1), at: fixture.linkeditOffset + 24)
         fixture.withImage { address, _ in
-            #expect(throws: RuntimeResolutionError.self) {
+            #expect(throws: ABIResolutionError.self) {
                 try ImageMetadataReader.read(headerAddress: address, slide: 0)
             }
         }
         fixture = ImageMetadataFixture()
         fixture.store(UInt32.max, at: fixture.headerSize + 4)
         fixture.withImage { address, slide in
-            #expect(throws: RuntimeResolutionError.self) {
+            #expect(throws: ABIResolutionError.self) {
                 try ImageMetadataReader.read(headerAddress: address, slide: slide)
             }
         }
-        #expect(throws: RuntimeResolutionError.self) {
+        #expect(throws: ABIResolutionError.self) {
             try ImageMetadataReader.read(headerAddress: 1, slide: 0)
         }
     }

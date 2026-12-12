@@ -975,7 +975,7 @@ struct SwiftGenericBindingTests {
             enclosing: context
         )
         let first = SwiftProtocolDescriptor(
-            try SymbolResolver.shared.resolve(
+            try RuntimeSymbolResolver.shared.resolve(
                 .init(name: "protocol descriptor for " + name, language: .swift, kind: .data),
                 in: .automatic,
                 loading: .loadedOnly

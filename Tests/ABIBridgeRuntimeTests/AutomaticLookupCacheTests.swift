@@ -24,9 +24,9 @@ struct AutomaticLookupCacheTests {
         )
         defer { fixture.cleanup() }
         let resolver = RuntimeSymbolResolver()
-        let declaration = RuntimeDeclaration(name: "ABIBridgeAbsentConstructorProbe", language: .c)
+        let declaration = NativeDeclaration(name: "ABIBridgeAbsentConstructorProbe", language: .c)
         for _ in 0..<2 {
-            #expect(throws: RuntimeResolutionError.declarationNotFound(declaration)) {
+            #expect(throws: ABIResolutionError.declarationNotFound(declaration)) {
                 try resolver.resolve(declaration, in: .installName(fixture.libraryURL.path))
             }
         }
@@ -39,12 +39,12 @@ struct AutomaticLookupCacheTests {
         let fixture = try FixtureLibrary()
         defer { fixture.cleanup() }
         let resolver = RuntimeSymbolResolver(keepingLookupIndexesFor: .zero)
-        let declaration = RuntimeDeclaration(
+        let declaration = NativeDeclaration(
             name: fixture.namespace + "::add(int, int)",
             language: .cxx
         )
         weak var index: SymbolIndex?
-        var symbol: RuntimeSymbol?
+        var symbol: ResolvedSymbol?
         func resolve() throws {
             symbol = try resolver.resolve(declaration, in: .path(fixture.libraryURL))
             index = resolver.cachedSymbolIndexes.first
@@ -84,7 +84,7 @@ struct AutomaticLookupCacheTests {
     @Test func lookupIndexesOutliveABatchForTheirRetention() async throws {
         let fixture = try FixtureLibrary()
         defer { fixture.cleanup() }
-        let declaration = RuntimeDeclaration(
+        let declaration = NativeDeclaration(
             name: fixture.namespace + "::add(int, int)",
             language: .cxx
         )
@@ -120,7 +120,7 @@ struct AutomaticLookupCacheTests {
             freedOnCaller.withLock { $0.append(UInt(bitPattern: pthread_self()) == caller) }
         }
         _ = try resolver.resolve(
-            RuntimeDeclaration(name: fixture.namespace + "::add(int, int)", language: .cxx),
+            NativeDeclaration(name: fixture.namespace + "::add(int, int)", language: .cxx),
             in: .path(fixture.libraryURL)
         )
         retirement.waitForWorker()
@@ -141,7 +141,7 @@ struct AutomaticLookupCacheTests {
         }
         func add(in fixture: FixtureLibrary) throws {
             _ = try resolver.resolve(
-                RuntimeDeclaration(name: fixture.namespace + "::add(int, int)", language: .cxx),
+                NativeDeclaration(name: fixture.namespace + "::add(int, int)", language: .cxx),
                 in: .path(fixture.libraryURL)
             )
         }
@@ -170,20 +170,20 @@ struct AutomaticLookupCacheTests {
         )
         defer { data.cleanup(); function.cleanup() }
         let resolver = RuntimeSymbolResolver()
-        let declaration = RuntimeDeclaration(name: name, language: .c)
-        #expect(throws: RuntimeResolutionError.invalidAddress) {
+        let declaration = NativeDeclaration(name: name, language: .c)
+        #expect(throws: ABIResolutionError.invalidAddress) {
             try resolver.resolve(declaration)
         }
         try function.load()
         let expected = try #require(try resolver.images(matching: .path(function.libraryURL)).first)
         #expect(try resolver.resolve(declaration).image.identity == expected.identity)
-        #expect(throws: RuntimeResolutionError.invalidAddress) {
+        #expect(throws: ABIResolutionError.invalidAddress) {
             try resolver.resolve(declaration, in: .path(data.libraryURL), loading: .loadedOnly)
         }
     }
 
-    @Test(arguments: [RuntimeLanguage.c, .cxx, .swift])
-    func laterLoadsReplaceNegativeAndUniqueResults(language: RuntimeLanguage) async throws {
+    @Test(arguments: [NativeLanguage.c, .cxx, .swift])
+    func laterLoadsReplaceNegativeAndUniqueResults(language: NativeLanguage) async throws {
         let module = "Catalog_" + UUID().uuidString.replacingOccurrences(of: "-", with: "_")
         let source: String
         let name: String
@@ -206,9 +206,9 @@ struct AutomaticLookupCacheTests {
         let first = try fixture(), second = try fixture()
         defer { first.cleanup(); second.cleanup() }
         let runtime = RuntimeSymbolResolver()
-        let declaration = RuntimeDeclaration(name: name, language: language)
+        let declaration = NativeDeclaration(name: name, language: language)
         for _ in 0..<2 {
-            await #expect(throws: RuntimeResolutionError.declarationNotFound(declaration)) {
+            await #expect(throws: ABIResolutionError.declarationNotFound(declaration)) {
                 _ = try await runtime.resolve(declaration)
             }
         }
@@ -224,7 +224,7 @@ struct AutomaticLookupCacheTests {
             do {
                 _ = try await runtime.resolve(declaration)
                 Issue.record("Newly loaded competing definitions must invalidate a unique result")
-            } catch RuntimeResolutionError.ambiguousDeclaration(let actual, let candidates) {
+            } catch ABIResolutionError.ambiguousDeclaration(let actual, let candidates) {
                 #expect(actual == declaration)
                 #expect(candidates.count == 2)
             }
@@ -242,7 +242,7 @@ struct AutomaticLookupCacheTests {
         let resolver = RuntimeSymbolResolver()
         let expected = try #require(try resolver.images(matching: .path(fixture.libraryURL)).first)
             .identity
-        let declaration = RuntimeDeclaration(
+        let declaration = NativeDeclaration(
             name: fixture.namespace + "::add(int, int)",
             language: .cxx
         )

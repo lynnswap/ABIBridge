@@ -74,16 +74,16 @@ enum SwiftValuePosition: Sendable, Equatable {
 /// https://github.com/swiftlang/swift/blob/swift-6.3-RELEASE/lib/IRGen/GenValueWitness.cpp
 enum SwiftInferredValue {
     #if DEBUG
-    @TaskLocal static var moduleImageLoader: (@Sendable (String) throws -> RuntimeImage)?
+    @TaskLocal static var moduleImageLoader: (@Sendable (String) throws -> NativeImage)?
     @TaskLocal static var onClassification: (@Sendable (Any.Type) -> Void)?
     #endif
     @TaskLocal private static var currentMemo: InferenceMemo?
 
-    fileprivate static func moduleImage(at path: String) throws -> RuntimeImage {
+    fileprivate static func moduleImage(at path: String) throws -> NativeImage {
         #if DEBUG
         if let loader = moduleImageLoader { return try loader(path) }
         #endif
-        return try RuntimeImage.opening(path: path, loading: .loadedOnly)
+        return try NativeImage.opening(path: path, loading: .loadedOnly)
     }
 
     enum Convention: Sendable {
@@ -1089,7 +1089,7 @@ func swiftTypeDeclarationFromSymbols(_ metadata: Any.Type) -> String? {
 /// The image and module that declare a nominal type, and what they show.
 private struct ModuleContext {
     let name: String?
-    let image: RuntimeImage?
+    let image: NativeImage?
     /// The type's nominal type descriptor.
     let descriptor: UnsafeRawPointer?
     /// The type's mangled declaration as its image exports the type's
@@ -1104,7 +1104,7 @@ private struct ModuleContext {
         let header: UInt
         let module: String
     }
-    private static let images = Mutex<[UInt: RuntimeImage]>([:])
+    private static let images = Mutex<[UInt: NativeImage]>([:])
     private static let addressability = Mutex<[Key: Bool]>([:])
 
     init(_ metadata: Any.Type) {
@@ -1176,7 +1176,7 @@ private struct ModuleContext {
     /// ABIBridge can read its exports.
     private static func image(
         defining descriptor: UnsafeRawPointer
-    ) -> (header: UInt, image: RuntimeImage?)? {
+    ) -> (header: UInt, image: NativeImage?)? {
         var info = Dl_info()
         guard dladdr(descriptor, &info) != 0, let base = info.dli_fbase,
             let path = info.dli_fname

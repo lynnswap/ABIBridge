@@ -35,7 +35,7 @@ package struct RuntimeGenericRequirement {
     }
     package func copyTypeSyntax(constraint: Bool) throws -> OpaquePointer {
         guard let handle = ABICopySwiftGenericRequirementTypeSyntax(address, constraint) else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "Cannot decode the Swift generic requirement type."
             )
         }

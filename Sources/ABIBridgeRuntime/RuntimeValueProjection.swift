@@ -16,18 +16,18 @@ package struct RuntimeEnumMetadata {
         metadata = nativeMetadata
         let kind = nativeMetadata.load(as: UInt.self)
         guard kind == 0x201 || kind == 0x202 else {
-            throw RuntimeResolutionError.unsupportedDeclaration("The runtime value is not an enum.")
+            throw ABIResolutionError.unsupportedDeclaration("The runtime value is not an enum.")
         }
         let count = ABISwiftTypeFieldCount(nativeMetadata)
         guard count != 0 else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "The enum's case field metadata is unavailable."
             )
         }
         cases = try (0..<count).map { index in
             var info = ABISwiftEnumCaseInfo()
             guard ABISwiftGetEnumCaseInfo(nativeMetadata, index, &info), let name = info.name else {
-                throw RuntimeResolutionError.metadataUnavailable(
+                throw ABIResolutionError.metadataUnavailable(
                     "The enum's case name is unavailable."
                 )
             }
@@ -42,7 +42,7 @@ package struct RuntimeEnumMetadata {
     package func tag(of value: UnsafeRawPointer) throws -> Int {
         var tag: UInt32 = 0
         guard ABISwiftGetEnumTag(metadata, value, &tag) else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "The enum's value witnesses are unavailable."
             )
         }
@@ -51,7 +51,7 @@ package struct RuntimeEnumMetadata {
 
     package func initializeEmptyCase(at index: Int, in storage: UnsafeMutableRawPointer) throws {
         guard ABISwiftInitializeEmptyEnumCase(metadata, storage, UInt32(index)) else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "The enum's value witnesses are unavailable."
             )
         }
@@ -60,7 +60,7 @@ package struct RuntimeEnumMetadata {
     package func payloadType(at index: Int) throws -> Any.Type? {
         guard cases[index].hasPayload else { return nil }
         guard let payload = ABISwiftEnumCasePayloadMetadata(metadata, index) else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "The enum case's payload type metadata is unavailable."
             )
         }
@@ -70,7 +70,7 @@ package struct RuntimeEnumMetadata {
             // A resolvable field declaration distinguishes genuine empty tuples.
             // https://github.com/swiftlang/swift/blob/swift-6.3-RELEASE/lib/IRGen/GenReflection.cpp
             guard let syntax = ABICopySwiftEnumCasePayloadSyntax(metadata, index) else {
-                throw RuntimeResolutionError.metadataUnavailable(
+                throw ABIResolutionError.metadataUnavailable(
                     "The enum case's payload type cannot be verified from runtime field metadata."
                 )
             }
@@ -95,7 +95,7 @@ package struct RuntimeEnumMetadata {
                 payload
             )
         else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "The enum's value witnesses are unavailable."
             )
         }
@@ -103,7 +103,7 @@ package struct RuntimeEnumMetadata {
 
     package func copyPayloadSyntax(at index: Int) throws -> OpaquePointer {
         guard let syntax = ABICopySwiftEnumCasePayloadSyntax(metadata, index) else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "The enum case's payload type syntax is unavailable."
             )
         }
@@ -127,7 +127,7 @@ package func withRuntimeExistentialProjection<Result>(
             ),
             let metadata = projected.pointee.metadata, let address = projected.pointee.value
         else {
-            throw RuntimeResolutionError.unsupportedDeclaration(
+            throw ABIResolutionError.unsupportedDeclaration(
                 "The runtime value is not a supported existential container."
             )
         }

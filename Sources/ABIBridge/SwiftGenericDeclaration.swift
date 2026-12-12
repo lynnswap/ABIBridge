@@ -204,7 +204,7 @@ indirect enum SwiftFormalType: Sendable, Equatable {
     case objectiveCClass(String)
     case opaqueResult(index: Int)
     case nested(SwiftFormalType, String, [SwiftFormalType], extensionModule: String? = nil)
-    case reference(SwiftNominalDescriptor, [SwiftFormalType])
+    case reference(RuntimeNominalDescriptor, [SwiftFormalType])
     case associated(SwiftFormalType, String, protocolName: String? = nil)
     case tuple([SwiftFormalType], labels: [String]? = nil)
     case function(

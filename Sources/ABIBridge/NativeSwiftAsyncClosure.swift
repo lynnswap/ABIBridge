@@ -30,7 +30,7 @@ final class SwiftAsyncClosureStorage {
                 throw ABIInvocationError.unexpectedNilResult(expected: "an async Swift closure")
             }
             entry = try prepared ?? SwiftAsyncEntry(descriptor: descriptor)
-            image = try prepared == nil ? swiftImplementationImage(containing: descriptor) : nil
+            image = try prepared == nil ? runtimeImplementationImage(containing: descriptor) : nil
         } catch {
             withExtendedLifetime(owner) {
                 if ownsContext { ABIReleaseSwiftClosureContext(value.context) }
@@ -201,7 +201,7 @@ final class SwiftAsyncClosureCallbackOwner: Sendable {
     }
     convenience init(handle: OpaquePointer) throws {
         self.init(
-            try withRuntimeErrors { try RuntimeSwiftAsyncClosureCallbackOwner(handle: handle) }
+            try RuntimeSwiftAsyncClosureCallbackOwner(handle: handle)
         )
     }
     convenience init(interface: SwiftAsyncCallInterface) throws {
@@ -240,7 +240,7 @@ final class SwiftAsyncClosureCallbackOwner: Sendable {
             return factory.map { Unmanaged.passRetained($0).toOpaque() }
         }
         self.init(
-            try withRuntimeErrors { try interface.runtime.closureEntry(functions: functions) }
+            try interface.runtime.closureEntry(functions: functions)
         )
     }
 }
@@ -709,7 +709,7 @@ extension NativeSwiftClosure {
                                 }
                                 return (
                                     try SwiftAsyncEntry(descriptor: descriptor),
-                                    try swiftImplementationImage(containing: descriptor)
+                                    try runtimeImplementationImage(containing: descriptor)
                                 )
                             }
                             let preparedLifetime = SwiftValueCodeLifetime.connect(

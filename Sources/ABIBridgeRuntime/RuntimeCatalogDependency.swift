@@ -11,15 +11,15 @@ package struct RuntimeCatalogDependency: Equatable, Sendable {
     private final class Observation: Sendable, Equatable {
         private struct State: Sendable {
             var revision: UInt64
-            var images: Set<RuntimeImageIdentity>
+            var images: Set<NativeImageIdentity>
         }
         private let state: Mutex<State>
-        private let requiredImages: Set<RuntimeImageIdentity>
+        private let requiredImages: Set<NativeImageIdentity>
         private let affectsResult: @Sendable ([RuntimeImageSnapshot]) throws -> Bool
 
         init(
             catalog: RuntimeImageCatalogSnapshot,
-            requiredImages: Set<RuntimeImageIdentity>,
+            requiredImages: Set<NativeImageIdentity>,
             affectsResult: @escaping @Sendable ([RuntimeImageSnapshot]) throws -> Bool
         ) {
             state = Mutex(
@@ -66,7 +66,7 @@ package struct RuntimeCatalogDependency: Equatable, Sendable {
 
     package static func observing(
         _ catalog: RuntimeImageCatalogSnapshot,
-        requiredImages: Set<RuntimeImageIdentity>,
+        requiredImages: Set<NativeImageIdentity>,
         affectsResult: @escaping @Sendable ([RuntimeImageSnapshot]) throws -> Bool
     ) -> Self {
         Self(

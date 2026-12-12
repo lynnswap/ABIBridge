@@ -2,23 +2,44 @@ import ABIBridgeCore
 import MachO
 import MachOKit
 
-package struct RuntimeImageArchitecture: Sendable, Hashable {
-    package let cpuType: Int32
-    package let cpuSubtype: Int32
+/// The CPU fields recorded in a loaded image's Mach-O header.
+///
+/// Raw values preserve unknown architectures and all CPU subtype capability bits.
+public struct NativeImageArchitecture: Sendable, Hashable {
+    /// The header's CPU type, including its architecture flags.
+    public let cpuType: Int32
+    /// The complete CPU subtype, including capability bits.
+    public let cpuSubtype: Int32
 }
 
-package struct RuntimeImageSection: Sendable, Hashable {
-    package let segmentName: String
-    package let name: String
-    package let addressRange: Range<UInt64>
+/// A section's recorded name and extent in the current process.
+///
+/// The range includes the image's slide. It describes storage, not its current readability or the layout of values within it. Keep the source image retained while using its addresses.
+public struct NativeImageSection: Sendable, Hashable {
+    /// The segment name recorded by the section.
+    public let segmentName: String
+    /// The section name recorded in the image.
+    public let name: String
+    /// The section's half-open address range after applying the image's slide.
+    public let addressRange: Range<UInt64>
 }
 
-package struct RuntimeImageMetadata: Sendable {
-    package let image: RuntimeImage
-    package let is64Bit: Bool
-    package let architecture: RuntimeImageArchitecture
-    package let sections: [RuntimeImageSection]
-    package let functionStartAddresses: [UInt64]?
+/// Copied image metadata together with the image that keeps its addresses valid.
+///
+/// Retaining this value retains the same image generation. Extracted address arrays and ranges do not carry that ownership; retain ``image`` when using them with `NativeMemoryRegion`. Recorded function starts do not establish a function's size, signature, or calling convention.
+public struct NativeImageMetadata: Sendable {
+    /// The retained source image.
+    public let image: NativeImage
+    /// Whether the image uses a 64-bit Mach-O header, independently of pointer size.
+    public let is64Bit: Bool
+    /// The CPU fields from the image's header.
+    public let architecture: NativeImageArchitecture
+    /// Sections in load-command order, including zero-length sections.
+    public let sections: [NativeImageSection]
+    /// Function starts recorded by `LC_FUNCTION_STARTS`, as addresses in the current process.
+    ///
+    /// Nil means the command is absent. An empty array means it records no starts. A malformed or unreadable table fails metadata resolution instead of producing an empty array. Entries follow their recorded order and have the image's slide applied once.
+    public let functionStartAddresses: [UInt64]?
 }
 
 package enum ImageMetadataReader {
@@ -55,13 +76,13 @@ package enum ImageMetadataReader {
         }
     }
 
-    package static func read(image: RuntimeImage) throws -> RuntimeImageMetadata {
+    package static func read(image: NativeImage) throws -> NativeImageMetadata {
         try withExtendedLifetime(image) {
             let value = try read(
                 headerAddress: image.identity.headerAddress,
                 slide: image.identity.slide
             )
-            return RuntimeImageMetadata(
+            return NativeImageMetadata(
                 image: image,
                 is64Bit: value.is64Bit,
                 architecture: value.architecture,
@@ -76,8 +97,8 @@ package enum ImageMetadataReader {
         slide: Int64
     ) throws -> (
         is64Bit: Bool,
-        architecture: RuntimeImageArchitecture,
-        sections: [RuntimeImageSection],
+        architecture: NativeImageArchitecture,
+        sections: [NativeImageSection],
         functionStartAddresses: [UInt64]?
     ) {
         var header = Bytes(value: try memory(headerAddress, MemoryLayout<mach_header>.size))
@@ -89,7 +110,7 @@ package enum ImageMetadataReader {
         let is64Bit = magic == MH_MAGIC_64 || magic == MH_CIGAM_64
         let headerSize =
             is64Bit ? MemoryLayout<mach_header_64>.size : MemoryLayout<mach_header>.size
-        let architecture = RuntimeImageArchitecture(
+        let architecture = NativeImageArchitecture(
             cpuType: Int32(bitPattern: try header.u32(4)),
             cpuSubtype: Int32(bitPattern: try header.u32(8))
         )
@@ -103,7 +124,7 @@ package enum ImageMetadataReader {
             value: try memory(commandAddress, commandSize),
             swapped: header.swapped
         )
-        var sections: [RuntimeImageSection] = []
+        var sections: [NativeImageSection] = []
         var textAddress: UInt64?
         var linkedit: Segment?
         var functionStarts: (offset: UInt64, size: Int)?
@@ -153,7 +174,7 @@ package enum ImageMetadataReader {
                         size <= UInt64.max - lowerBound
                     else { throw unavailable("A section address range overflows.") }
                     sections.append(
-                        RuntimeImageSection(
+                        NativeImageSection(
                             segmentName: bytes.name(start + 16),
                             name: bytes.name(start),
                             addressRange: lowerBound..<(lowerBound + size)
@@ -253,7 +274,7 @@ package enum ImageMetadataReader {
         return bytes
     }
 
-    private static func unavailable(_ message: String) -> RuntimeResolutionError {
+    private static func unavailable(_ message: String) -> ABIResolutionError {
         .metadataUnavailable(message)
     }
 }

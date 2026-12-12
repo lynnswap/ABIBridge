@@ -167,7 +167,7 @@ private struct SwiftProtocolValuePreparation: Sendable {
         valueABIs: [NativeSwiftType: NativeType]
     ) throws {
         self.resolver = resolver
-        let symbol = try resolver.resolve(
+        let symbol = try resolver.runtime.resolve(
             NativeDeclaration(
                 name: "protocol descriptor for " + name,
                 language: .swift,
@@ -176,12 +176,10 @@ private struct SwiftProtocolValuePreparation: Sendable {
             in: selector,
             loading: loading
         )
-        let descriptor = try withRuntimeErrors {
-            try RuntimeSwiftProtocolDescriptor.cached(
-                symbol: symbol.runtimeValue,
-                resolver: resolver.runtime
-            )
-        }
+        let descriptor = try RuntimeSwiftProtocolDescriptor.cached(
+            symbol: symbol,
+            resolver: resolver.runtime
+        )
         self.descriptor = descriptor
         codeLifetime = SwiftValueCodeLifetime([symbol.image])
         let declarations = try descriptor.requirements.map { requirement in
@@ -198,9 +196,7 @@ private struct SwiftProtocolValuePreparation: Sendable {
             }
             return declaration
         }
-        nativeClass = try withRuntimeErrors {
-            try RuntimeSwiftProtocolClass.prepare(descriptor: descriptor)
-        }
+        nativeClass = try RuntimeSwiftProtocolClass.prepare(descriptor: descriptor)
         let nativeClassType = NativeSwiftType(
             name: String(reflecting: nativeClass.metadata),
             image: symbol.image,
@@ -352,15 +348,13 @@ private struct SwiftProtocolValuePreparation: Sendable {
                 consumesReceiver: methods[index].consumesReceiver
             )
         }
-        let registration = try withRuntimeErrors {
-            try nativeClass.register(
-                witnesses: witnesses,
-                retaining: codeLifetime.images.map(\.runtimeValue)
-            )
-        }
+        let registration = try nativeClass.register(
+            witnesses: witnesses,
+            retaining: codeLifetime.images
+        )
         let type = NativeSwiftType(
             name: String(reflecting: registration.metadata),
-            image: NativeImage(descriptor.symbol.image),
+            image: descriptor.symbol.image,
             metadata: registration.metadata,
             representation: nil,
             resolver: resolver,
@@ -385,7 +379,7 @@ private struct SwiftProtocolValuePreparation: Sendable {
             )
         else {
             retained.release()
-            throw consumeNativeCallFailure(failure, domain: "ABIBridge.SwiftProtocol")
+            throw consumeRuntimeCallFailure(failure, domain: "ABIBridge.SwiftProtocol")
         }
         let object = Unmanaged<AnyObject>.fromOpaque(pointer).takeRetainedValue()
         // Let Swift construct the existential via runtime conformance lookup.

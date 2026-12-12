@@ -5,19 +5,19 @@ import MachO
 import Synchronization
 
 package struct RuntimeVirtualEntryResolution: Sendable {
-    package let image: RuntimeImage
+    package let image: NativeImage
     package let index: Int
     package let symbol: String
-    package let authentication: RuntimePointerAuthentication
+    package let authentication: NativePointerAuthentication
 }
 
 package final class VirtualEntryIndex: Sendable {
     package struct Target: Sendable {
         package let symbols: [String]
-        package let authentication: RuntimePointerAuthentication
+        package let authentication: NativePointerAuthentication
     }
-    package let image: RuntimeImage
-    private let targets: [UInt64: Result<Target, RuntimeResolutionError>]
+    package let image: NativeImage
+    private let targets: [UInt64: Result<Target, ABIResolutionError>]
     private struct OriginalSegment: Sendable {
         let address: UInt64
         let size: UInt64
@@ -26,7 +26,7 @@ package final class VirtualEntryIndex: Sendable {
     }
     private let segments: [OriginalSegment]
     private let headerOffset: Int
-    private let source: Mutex<Result<FileHandle, RuntimeResolutionError>>
+    private let source: Mutex<Result<FileHandle, ABIResolutionError>>
     private struct DecodedTarget: Sendable {
         let declarations: Set<[UInt8]>
         let uniqueSymbol: String?
@@ -55,7 +55,7 @@ package final class VirtualEntryIndex: Sendable {
         }
     }
 
-    package init(image: RuntimeImage) throws {
+    package init(image: NativeImage) throws {
         self.image = image
         let original = try OriginalImageMetadata(image: image)
         let file = original.file
@@ -78,7 +78,7 @@ package final class VirtualEntryIndex: Sendable {
             )
         }
         guard file.is64Bit else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "Named virtual entries require a 64-bit absolute table"
             )
         }
@@ -113,7 +113,7 @@ package final class VirtualEntryIndex: Sendable {
             }
         }
         let imports = file.dyldChainedFixups?.imports ?? []
-        var targets: [UInt64: Result<Target, RuntimeResolutionError>] = [:]
+        var targets: [UInt64: Result<Target, ABIResolutionError>] = [:]
         for entry in try original.chainedPointers() {
             guard entry.width == 8 else {
                 targets[entry.address] = .failure(
@@ -125,10 +125,10 @@ package final class VirtualEntryIndex: Sendable {
             }
             do {
                 let names: [String]
-                let authentication: RuntimePointerAuthentication
+                let authentication: NativePointerAuthentication
                 if let bind = entry.info.bind {
                     guard imports.indices.contains(bind.ordinal) else {
-                        throw RuntimeResolutionError.metadataUnavailable(
+                        throw ABIResolutionError.metadataUnavailable(
                             "Virtual entry has an invalid import ordinal"
                         )
                     }
@@ -136,7 +136,7 @@ package final class VirtualEntryIndex: Sendable {
                     guard bind.signExtendedAddend &+ UInt64(bitPattern: item.addend) == 0,
                         let name = file.dyldChainedFixups?.symbolName(for: item.nameOffset)
                     else {
-                        throw RuntimeResolutionError.metadataUnavailable(
+                        throw ABIResolutionError.metadataUnavailable(
                             "Virtual entry needs a named zero-addend binding"
                         )
                     }
@@ -157,7 +157,7 @@ package final class VirtualEntryIndex: Sendable {
                 targets[entry.address] = .success(
                     Target(symbols: names, authentication: authentication)
                 )
-            } catch let error as RuntimeResolutionError { targets[entry.address] = .failure(error) }
+            } catch let error as ABIResolutionError { targets[entry.address] = .failure(error) }
         }
         self.targets = targets
     }
@@ -165,7 +165,7 @@ package final class VirtualEntryIndex: Sendable {
     private func originalNull(at address: UInt64) throws -> Bool {
         let value = Int64(bitPattern: address).subtractingReportingOverflow(image.identity.slide)
         guard !value.overflow else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "Original virtual entry address overflow"
             )
         }
@@ -175,31 +175,31 @@ package final class VirtualEntryIndex: Sendable {
                 unslid >= $0.address && unslid - $0.address < $0.size
             })
         else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "Original virtual entry lies outside its image"
             )
         }
         let offset = unslid - segment.address
         guard segment.size - offset >= 8 else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "Original virtual entry exceeds its segment"
             )
         }
         if offset >= segment.fileSize { return true }
         guard segment.fileSize - offset >= 8 else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "Original virtual entry crosses its file-backed range"
             )
         }
         let position = segment.file.addingReportingOverflow(offset)
         guard !position.overflow, let position = Int(exactly: position.partialValue) else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "Original virtual entry file offset overflow"
             )
         }
         let final = position.addingReportingOverflow(headerOffset)
         guard !final.overflow else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "Original virtual entry header offset overflow"
             )
         }
@@ -215,31 +215,31 @@ package final class VirtualEntryIndex: Sendable {
         entryCount: Int
     ) throws -> RuntimeVirtualEntryResolution {
         guard !name.isEmpty, !name.utf8.contains(0) else {
-            throw RuntimeResolutionError.unsupportedDeclaration(
+            throw ABIResolutionError.unsupportedDeclaration(
                 "Use a qualified C++ method declaration"
             )
         }
-        let declaration = RuntimeDeclaration(name: name, language: .cxx)
+        let declaration = NativeDeclaration(name: name, language: .cxx)
         let key = DeclarationKey.make(name)
         var found: [RuntimeVirtualEntryResolution] = []
         for index in 0..<entryCount {
             let address = UInt64(addressPoint) + UInt64(index) * 8
             guard let target = targets[address] else {
                 if try originalNull(at: address) { continue }
-                throw RuntimeResolutionError.metadataUnavailable(
+                throw ABIResolutionError.metadataUnavailable(
                     "No original absolute fixup identifies virtual entry \(index); supply explicit adapter metadata"
                 )
             }
             let info = try target.get()
             guard !info.symbols.isEmpty else {
-                throw RuntimeResolutionError.metadataUnavailable(
+                throw ABIResolutionError.metadataUnavailable(
                     "Original virtual entry \(index) has no recoverable symbol identity; supply explicit adapter metadata"
                 )
             }
             let parsed = declarations(at: address, for: info)
             guard parsed.declarations.contains(key) else { continue }
             guard let symbol = parsed.uniqueSymbol else {
-                throw RuntimeResolutionError.ambiguousDeclaration(
+                throw ABIResolutionError.ambiguousDeclaration(
                     declaration,
                     candidates: info.symbols.sorted()
                 )
@@ -254,10 +254,10 @@ package final class VirtualEntryIndex: Sendable {
             )
         }
         guard let result = found.first else {
-            throw RuntimeResolutionError.declarationNotFound(declaration)
+            throw ABIResolutionError.declarationNotFound(declaration)
         }
         guard found.count == 1 else {
-            throw RuntimeResolutionError.ambiguousDeclaration(
+            throw ABIResolutionError.ambiguousDeclaration(
                 declaration,
                 candidates: found.map { "entry \($0.index): \($0.symbol)" }
             )

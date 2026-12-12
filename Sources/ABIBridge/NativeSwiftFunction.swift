@@ -54,16 +54,14 @@ final class SwiftCallInterface: @unchecked Sendable {
         errorPlan: SwiftErrorPlan? = nil,
         witnessMethod: Bool = false
     ) throws {
-        runtime = try withRuntimeErrors {
-            try RuntimeSwiftCallInterface.cached(
-                result: result.runtime,
-                parameters: parameters.map(\.runtime),
-                errorPlan: errorPlan.map {
-                    RuntimeErrorConvention(type: $0.type.runtime, isTyped: $0.isTyped)
-                },
-                witnessMethod: witnessMethod
-            )
-        }
+        runtime = try RuntimeSwiftCallInterface.cached(
+            result: result.runtime,
+            parameters: parameters.map(\.runtime),
+            errorPlan: errorPlan.map {
+                RuntimeErrorConvention(type: $0.type.runtime, isTyped: $0.isTyped)
+            },
+            witnessMethod: witnessMethod
+        )
     }
 }
 
@@ -428,7 +426,7 @@ extension ABIRuntime {
         _ request: NativeSwiftFunctionRequest<Signature>,
         candidates: (
             _ declaration: NativeDeclaration, _ extensionsOnly: Bool, _ includingSharedCache: Bool
-        ) throws -> [SwiftCandidate]
+        ) throws -> [RuntimeSwiftCandidate]
     ) throws -> NativeSwiftFunction<Signature> {
         let name = request.name
         let genericArguments = request.options.genericArguments
@@ -502,7 +500,7 @@ extension ABIRuntime {
         if scope != .automatic {
             return try resolveSwiftFunction(
                 request,
-                in: resolver.acquireImages(scope, loading: loading)
+                in: resolver.runtime.acquireImages(scope, loading: loading)
             )
         }
         let declaration = request.declaration
@@ -517,7 +515,7 @@ extension ABIRuntime {
             arguments: declaration.options.genericArguments
         ) {
             try prepareSwiftFunction(declaration) {
-                try resolver.swiftDeclarationCandidates(
+                try resolver.runtime.swiftDeclarationCandidates(
                     $0,
                     in: .automatic,
                     loading: loading,
@@ -566,7 +564,7 @@ extension ABIRuntime {
             arguments: declaration.options.genericArguments
         ) {
             try prepareSwiftFunction(declaration) {
-                try resolver.swiftDeclarationCandidates(
+                try resolver.runtime.swiftDeclarationCandidates(
                     $0,
                     in: images,
                     extensionsOnly: $1,

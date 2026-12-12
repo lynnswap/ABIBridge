@@ -18,14 +18,14 @@ func swiftRuntimeValueType(
     let name = try swiftNativeTypeName(metadata)
     let image: NativeImage
     if let descriptor = ABISwiftTypeDescriptor(unsafeBitCast(metadata, to: UnsafeRawPointer.self)),
-        let definingImage = try swiftImplementationImage(containing: descriptor)
+        let definingImage = try runtimeImplementationImage(containing: descriptor)
     {
         image = definingImage
     } else if let objectType = metadata as? AnyClass {
-        image = try swiftClassImage(
+        image = try runtimeClassImage(
             objectType,
             named: name,
-            resolver: resolver,
+            resolver: resolver.runtime,
             retaining: origin.image
         )
     } else if let owner = generic.images.first {

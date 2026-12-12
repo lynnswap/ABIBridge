@@ -18,7 +18,7 @@ import Synchronization
 /// module's own declarations count.
 extension RuntimeSymbolResolver {
     private struct LibraryEvolutionKey: Hashable {
-        let image: RuntimeImageIdentity
+        let image: NativeImageIdentity
         let module: String
     }
     private static let libraryEvolutionSymbols = Mutex<[LibraryEvolutionKey: Bool]>([:])
@@ -33,7 +33,7 @@ extension RuntimeSymbolResolver {
     package func exportsSwiftLibraryEvolutionSymbols(
         ofModule module: String,
         named name: String,
-        in image: RuntimeImage
+        in image: NativeImage
     ) -> Bool {
         let key = LibraryEvolutionKey(image: image.identity, module: module)
         if let cached = Self.libraryEvolutionSymbols.withLock({ $0[key] }) { return cached }
@@ -87,7 +87,7 @@ extension RuntimeSymbolResolver {
     ///
     /// - Parameter declaration: The enum's mangled declaration as its
     ///   exported descriptor spells it.
-    package func exportsSwiftEnumCases(declaration: String, in image: RuntimeImage) -> Bool {
+    package func exportsSwiftEnumCases(declaration: String, in image: NativeImage) -> Bool {
         let marker = "nominal type descriptor for "
         guard let descriptor = DeclarationKey.demangle("$s" + declaration + "Mn", language: .swift),
             descriptor.hasPrefix(marker)

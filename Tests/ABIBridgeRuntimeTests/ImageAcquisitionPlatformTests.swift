@@ -6,9 +6,9 @@ import Testing
 struct ImageAcquisitionPlatformTests {
     @Test func systemFrameworkAcquisitionMatchesItsCatalogImage() throws {
         let runtime = RuntimeSymbolResolver()
-        let scope = RuntimeImageSelector.framework(named: "CoreFoundation")
+        let scope = ImageSelector.framework(named: "CoreFoundation")
         let image = try #require(runtime.images(matching: scope).first)
-        let declaration = RuntimeDeclaration(name: "CFRunLoopGetTypeID", language: .c)
+        let declaration = NativeDeclaration(name: "CFRunLoopGetTypeID", language: .c)
         let function = try runtime.resolve(declaration, in: scope)
         #expect(function.image.identity == image.identity)
         try unsafe function.withUnsafeAddress { address in
@@ -20,7 +20,7 @@ struct ImageAcquisitionPlatformTests {
         let fromLease = try runtime.resolve(declaration, in: image)
         #expect(fromLease.image.identity == image.identity)
         #expect(function.address == fromLease.address)
-        let path = RuntimeImageSelector.path(URL(fileURLWithPath: image.path))
+        let path = ImageSelector.path(URL(fileURLWithPath: image.path))
         let first = try #require(runtime.acquireImages(path, loading: .ifNeeded).first)
         let repeated = try #require(runtime.acquireImages(path, loading: .ifNeeded).first)
         #expect(repeated.lease === first.lease)

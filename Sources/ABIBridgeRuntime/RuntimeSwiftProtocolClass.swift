@@ -60,17 +60,17 @@ package final class RuntimeSwiftProtocolClass: @unchecked Sendable {
 
     package func register(
         witnesses: [RuntimeSwiftProtocolWitness],
-        retaining images: [RuntimeImage]
+        retaining images: [NativeImage]
     ) throws -> RuntimeSwiftProtocolConformance {
         guard witnesses.count == descriptor.requirements.count else {
-            throw RuntimeResolutionError.unsupportedDeclaration(
+            throw ABIResolutionError.unsupportedDeclaration(
                 descriptor.protocolName + ": every protocol requirement needs a witness interface."
             )
         }
         let cached: RuntimeSwiftProtocolConformance? = try registration.withLock { registration in
             if let existing = registration {
                 guard existing.hasSameABI(as: witnesses) else {
-                    throw RuntimeResolutionError.unsupportedDeclaration(
+                    throw ABIResolutionError.unsupportedDeclaration(
                         descriptor.protocolName
                             + ": these method ABIs or receiver conventions conflict with the protocol's existing runtime registration."
                     )
@@ -90,7 +90,7 @@ package final class RuntimeSwiftProtocolClass: @unchecked Sendable {
             try registration.withLock { registration in
                 if let existing = registration {
                     guard existing.hasSameABI(as: witnesses) else {
-                        throw RuntimeResolutionError.unsupportedDeclaration(
+                        throw ABIResolutionError.unsupportedDeclaration(
                             descriptor.protocolName
                                 + ": these method ABIs or receiver conventions conflict with the protocol's existing runtime registration."
                         )
@@ -119,7 +119,7 @@ package final class RuntimeSwiftProtocolConformance: @unchecked Sendable {
     package let metadata: Any.Type
     private let witnesses: [RuntimeSwiftProtocolWitness]
     private let entries: [RuntimeSwiftClosureCallbackOwner]
-    private let images = Mutex<[RuntimeImageIdentity: RuntimeImage]>([:])
+    private let images = Mutex<[NativeImageIdentity: NativeImage]>([:])
 
     fileprivate init(
         nativeClass: UnsafeRawPointer,
@@ -188,7 +188,7 @@ package final class RuntimeSwiftProtocolConformance: @unchecked Sendable {
             }
     }
 
-    fileprivate func retain(images incoming: [RuntimeImage]) {
+    fileprivate func retain(images incoming: [NativeImage]) {
         // Duplicate leases may close images when released. Keep the incoming
         // array alive until the cache lock has been released.
         withExtendedLifetime(incoming) {

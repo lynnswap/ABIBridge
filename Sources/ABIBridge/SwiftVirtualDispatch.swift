@@ -85,17 +85,15 @@ struct SwiftVirtualDispatch: Sendable {
                         _ = names[UInt64(UInt(bitPattern: $0)), default: []].insert(requirement)
                     }
                 }
-                let original = try withRuntimeErrors {
-                    try OriginalImageMetadata(image: image.runtimeValue)
-                }
-                let targets = try withRuntimeErrors { try original.pointerTargets() }
+                let original = try OriginalImageMetadata(image: image)
+                let targets = try original.pointerTargets()
                 for index in unnamed {
                     let slot =
                         UInt64(UInt(bitPattern: pattern))
                         + UInt64((index + 1) * MemoryLayout<UInt>.size)
                     guard var code = targets[slot] else { continue }
                     if requirements[index].isAsync {
-                        code = try withRuntimeErrors { try original.relativeTarget(at: code) }
+                        code = try original.relativeTarget(at: code)
                     }
                     let identities = names[code] ?? []
                     guard identities.contains(identity) else { continue }

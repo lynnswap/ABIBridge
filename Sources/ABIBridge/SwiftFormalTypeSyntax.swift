@@ -294,7 +294,12 @@ extension SwiftFormalType {
             default: throw ABIResolutionError.unsupportedDeclaration("The bound Swift nominal type has no declaration.")
             }
         case "TypeSymbolicReference":
-            self = .reference(try SwiftNominalDescriptor(address: UnsafeRawPointer(bitPattern: UInt(node.index!))!), [])
+            self = .reference(
+                try RuntimeNominalDescriptor(
+                    address: UnsafeRawPointer(bitPattern: UInt(node.index!))!
+                ),
+                []
+            )
         case "ProtocolSymbolicReference":
             let descriptor = try SwiftProtocolDescriptor(address: UnsafeRawPointer(bitPattern: UInt(node.index!))!)
             self = .nominal(try descriptor.name(), [])

@@ -76,7 +76,7 @@ typealias SwiftTupleMetadata = RuntimeTupleMetadata
 
 extension RuntimeTupleMetadata {
     func layout<Value>(for type: Value.Type, fields: [CValueType]) throws -> CValueType {
-        try withRuntimeErrors { CValueType(try layout(for: type, fields: fields.map(\.runtime))) }
+        CValueType(try layout(for: type, fields: fields.map(\.runtime)))
     }
 }
 

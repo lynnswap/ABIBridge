@@ -49,7 +49,7 @@ struct ImportIndexTests {
         let image = try #require(resolver.images(matching: .path(consumer.libraryURL)).first)
         let index = try resolver.importIndex(for: image)
         #expect(index === (try resolver.importIndex(for: image)))
-        let declaration = RuntimeDeclaration(name: "\(namespace)::add(int, int)", language: .cxx)
+        let declaration = NativeDeclaration(name: "\(namespace)::add(int, int)", language: .cxx)
         let add = try #require(index.matches(declaration).only)
         #expect(add.libraryName == provider.libraryURL.path)
         #expect(add.libraryOrdinal > 0 && !add.weak && add.addend == 0)
@@ -107,7 +107,7 @@ struct ImportIndexTests {
         let resolver = RuntimeSymbolResolver()
         let imageA = try #require(resolver.images(matching: .path(a.libraryURL)).first)
         let imageB = try #require(resolver.images(matching: .path(b.libraryURL)).first)
-        let query = RuntimeDeclaration(name: "ABIImportSame", language: .c)
+        let query = NativeDeclaration(name: "ABIImportSame", language: .c)
         let importA = try #require(resolver.importIndex(for: imageA).matches(query).only)
         let importB = try #require(resolver.importIndex(for: imageB).matches(query).only)
         #expect(importA.image.identity != importB.image.identity)
@@ -219,7 +219,7 @@ struct ImportIndexTests {
         let resolver = RuntimeSymbolResolver()
         let image = try #require(resolver.images(matching: .path(consumer.libraryURL)).first)
         let index = try resolver.importIndex(for: image)
-        let query = RuntimeDeclaration(name: "ABIOrdinal128", language: .c)
+        let query = NativeDeclaration(name: "ABIOrdinal128", language: .c)
         let reference = try #require(index.matches(query).only)
         #expect(reference.libraryOrdinal >= 128)
         #expect(reference.libraryName == providers.last?.libraryURL.path)
@@ -240,7 +240,7 @@ struct ImportIndexTests {
         let resolver = RuntimeSymbolResolver()
         let image = try #require(resolver.images(matching: .path(consumer.libraryURL)).first)
         let index = try resolver.importIndex(for: image)
-        let query = RuntimeDeclaration(name: "ABIWeakDefinition", language: .c, kind: .data)
+        let query = NativeDeclaration(name: "ABIWeakDefinition", language: .c, kind: .data)
         let reference = try #require(index.matches(query).only)
         #expect(reference.usesWeakCoalescing)
         #expect(reference.libraryName == provider.libraryURL.path && reference.libraryOrdinal > 0)
@@ -329,7 +329,7 @@ struct ImportIndexTests {
             do {
                 _ = try lookup(index: index, second: second)
                 Issue.record("An incomplete or overlapping chained import table must fail lookup")
-            } catch RuntimeResolutionError.metadataUnavailable {}
+            } catch ABIResolutionError.metadataUnavailable {}
         }
     }
 
@@ -400,7 +400,7 @@ struct ImportIndexTests {
         do {
             _ = try resolver.importIndex(for: image)
             Issue.record("A different file must not describe the loaded image's slots")
-        } catch RuntimeResolutionError.metadataUnavailable(let description) {
+        } catch ABIResolutionError.metadataUnavailable(let description) {
             #expect(description.contains("does not match"))
         }
     }
@@ -424,7 +424,7 @@ struct ImportIndexTests {
         #expect(try index.matches(.init(name: "getpid", language: .c)).count == 1)
         resolver.removeCachedResults()
         try FileManager.default.removeItem(at: fixture.libraryURL)
-        #expect(throws: RuntimeResolutionError.self) { _ = try resolver.importIndex(for: image) }
+        #expect(throws: ABIResolutionError.self) { _ = try resolver.importIndex(for: image) }
         #expect(try index.matches(.init(name: "getpid", language: .c)).count == 1)
     }
 

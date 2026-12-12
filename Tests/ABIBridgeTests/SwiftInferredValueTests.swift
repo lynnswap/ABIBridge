@@ -107,9 +107,9 @@ struct SwiftInferredValueTests {
         let target = library.libraryURL.resolvingSymlinksInPath()
         SwiftInferredValue.$moduleImageLoader.withValue({ path in
             if URL(fileURLWithPath: path).resolvingSymlinksInPath() == target {
-                throw RuntimeResolutionError.imageUnavailable
+                throw ABIResolutionError.imageUnavailable
             }
-            return try RuntimeImage.opening(path: path, loading: .loadedOnly)
+            return try NativeImage.opening(path: path, loading: .loadedOnly)
         }) {
             #expect {
                 _ = try SwiftInferredValue.layout(of: type, position: .nested)
@@ -2013,7 +2013,7 @@ struct SwiftInferredValueTests {
                 }
             }
             guard invoked else {
-                throw consumeNativeCallFailure(error, domain: "ABIBridge.ClosureTest")
+                throw consumeRuntimeCallFailure(error, domain: "ABIBridge.ClosureTest")
             }
             try #require(output.address.load(as: UnsafeMutableRawPointer.self) == input.address)
             #endif

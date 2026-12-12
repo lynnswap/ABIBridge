@@ -3,14 +3,6 @@ import ABIBridgeCore
 import Foundation
 import CoreGraphics
 
-func consumeNativeCallFailure(
-    _ failure: OpaquePointer?,
-    domain: String = "ABIBridge.CInvocation"
-) -> any Error {
-    let error = consumeRuntimeCallFailure(failure, domain: domain)
-    return (error as? RuntimeResolutionError).map(ABIResolutionError.init) ?? error
-}
-
 // Layout is finalized by the C++ backend before publication. It retains nested
 // field types and permits concurrent preparation without mutating them.
 final class CValueType: Sendable {
@@ -23,16 +15,14 @@ final class CValueType: Sendable {
         self.init(RuntimeValueType(adopting: handle))
     }
     convenience init(scalar: Int) throws {
-        self.init(try withRuntimeErrors { try RuntimeValueType(scalar: scalar) })
+        self.init(try RuntimeValueType(scalar: scalar))
     }
     convenience init(fields: [CValueType]) throws {
-        self.init(try withRuntimeErrors { try RuntimeValueType(fields: fields.map(\.runtime)) })
+        self.init(try RuntimeValueType(fields: fields.map(\.runtime)))
     }
     convenience init(indirectSwiftSize size: Int, alignment: Int) throws {
         self.init(
-            try withRuntimeErrors {
-                try RuntimeValueType(indirectSwiftSize: size, alignment: alignment)
-            }
+            try RuntimeValueType(indirectSwiftSize: size, alignment: alignment)
         )
     }
     convenience init(
@@ -43,15 +33,13 @@ final class CValueType: Sendable {
         isPack: Bool = false
     ) throws {
         self.init(
-            try withRuntimeErrors {
-                try RuntimeValueType(
-                    swiftTuple: fields.map(\.runtime),
-                    offsets: offsets,
-                    size: size,
-                    alignment: alignment,
-                    isPack: isPack
-                )
-            }
+            try RuntimeValueType(
+                swiftTuple: fields.map(\.runtime),
+                offsets: offsets,
+                size: size,
+                alignment: alignment,
+                isPack: isPack
+            )
         )
     }
     convenience init(swiftOptionalSingleton: Void) {
@@ -64,25 +52,21 @@ final class CValueType: Sendable {
         alignment: Int
     ) throws {
         self.init(
-            try withRuntimeErrors {
-                try RuntimeValueType(
-                    swiftAggregate: fields.map(\.runtime),
-                    offsets: offsets,
-                    size: size,
-                    alignment: alignment
-                )
-            }
+            try RuntimeValueType(
+                swiftAggregate: fields.map(\.runtime),
+                offsets: offsets,
+                size: size,
+                alignment: alignment
+            )
         )
     }
     convenience init(swiftComponents components: CValueType, size: Int, alignment: Int) throws {
         self.init(
-            try withRuntimeErrors {
-                try RuntimeValueType(
-                    swiftComponents: components.runtime,
-                    size: size,
-                    alignment: alignment
-                )
-            }
+            try RuntimeValueType(
+                swiftComponents: components.runtime,
+                size: size,
+                alignment: alignment
+            )
         )
     }
 }

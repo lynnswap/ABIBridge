@@ -32,7 +32,7 @@ package struct RuntimeFunctionMetadata: Sendable {
         let metadata = unsafeBitCast(type, to: UnsafeRawPointer.self)
         let word = MemoryLayout<UInt>.size
         guard metadata.load(as: UInt.self) == 0x302 else {
-            throw RuntimeResolutionError.unsupportedDeclaration(
+            throw ABIResolutionError.unsupportedDeclaration(
                 "Expected a Swift function type: \(String(reflecting: type))."
             )
         }
@@ -69,7 +69,7 @@ package struct RuntimeFunctionMetadata: Sendable {
         guard let isolation = Isolation(rawValue: extended & 0x0e),
             let differentiation = Differentiability(rawValue: differentiability)
         else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "The function metadata has an unknown effect convention."
             )
         }
@@ -107,7 +107,7 @@ extension RuntimeFunctionMetadata {
             }
         }
         guard let value else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "The Swift runtime could not construct the function type."
             )
         }

@@ -64,9 +64,9 @@ extension NativeSwiftValue {
 
     private func enumPayloadSource(forCase caseName: String) throws -> EnumPayloadSource? {
         let source = try access(.borrowing)
-        let enumMetadata = try withRuntimeErrors { try RuntimeEnumMetadata(type.metadata) }
+        let enumMetadata = try RuntimeEnumMetadata(type.metadata)
         let index = try enumMetadata.caseIndex(named: caseName)
-        guard try withRuntimeErrors({ try enumMetadata.tag(of: source.address) }) == index,
+        guard try enumMetadata.tag(of: source.address) == index,
             enumMetadata.cases[index].hasPayload
         else { return nil }
         guard isCopyable else {
@@ -84,8 +84,8 @@ extension NativeSwiftValue {
         caseIndex: Int,
         valueABIs: [NativeSwiftType: NativeType]
     ) throws -> (NativeSwiftType, SwiftRuntimeValueProjectionPlan) {
-        let runtime = try withRuntimeErrors { try RuntimeEnumMetadata(enumType.metadata) }
-        guard let metadata = try withRuntimeErrors({ try runtime.payloadType(at: caseIndex) })
+        let runtime = try RuntimeEnumMetadata(enumType.metadata)
+        guard let metadata = try runtime.payloadType(at: caseIndex)
         else {
             throw ABIResolutionError.metadataUnavailable("The enum case has no payload metadata.")
         }
@@ -180,24 +180,20 @@ extension NativeSwiftValue {
         ) throws -> NativeSwiftValue {
             let kind = runtimeMetadataKind(underlyingType)
             if kind == .existential || kind == .extendedExistential {
-                return try withRuntimeErrors {
-                    try withRuntimeExistentialProjection(type: underlyingType, value: address) {
-                        projectedType,
-                        projectedValue in
-                        try copyUnderlying(type: projectedType, address: projectedValue)
-                    }
+                return try withRuntimeExistentialProjection(type: underlyingType, value: address) {
+                    projectedType,
+                    projectedValue in
+                    try copyUnderlying(type: projectedType, address: projectedValue)
                 }
             }
             let valueType = try swiftRuntimeValueType(metadata: underlyingType, derivedFrom: type)
             return try Self.copy(from: address, type: valueType)
         }
         return try withExtendedLifetime(source) {
-            try withRuntimeErrors {
-                try withRuntimeExistentialProjection(type: type.metadata, value: source.address) {
-                    projectedType,
-                    projectedValue in
-                    try copyUnderlying(type: projectedType, address: projectedValue)
-                }
+            try withRuntimeExistentialProjection(type: type.metadata, value: source.address) {
+                projectedType,
+                projectedValue in
+                try copyUnderlying(type: projectedType, address: projectedValue)
             }
         }
     }

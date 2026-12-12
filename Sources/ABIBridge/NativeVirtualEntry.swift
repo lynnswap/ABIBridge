@@ -88,7 +88,11 @@ extension ABIRuntime {
         named name: String,
         addressPoint: UInt,
         entryCount: Int
-    ) throws -> VirtualEntryResolution {
-        try resolver.virtualEntry(named: name, addressPoint: addressPoint, entryCount: entryCount)
+    ) throws -> RuntimeVirtualEntryResolution {
+        try resolver.runtime.virtualEntry(
+            named: name,
+            addressPoint: addressPoint,
+            entryCount: entryCount
+        )
     }
 }

@@ -15,7 +15,7 @@ package func nativeCopyObjCHookValueType(
         guard let encoding, let node = ObjCTypeDecoder._decode(String(cString: encoding)),
             let type = node.decoded, node.trailing?.isEmpty != false
         else {
-            throw RuntimeResolutionError.unsupportedDeclaration(
+            throw ABIResolutionError.unsupportedDeclaration(
                 "Invalid Objective-C type encoding."
             )
         }
@@ -62,7 +62,7 @@ package func objcValueType(_ type: ObjCType) throws -> OpaquePointer {
         kind = ABIValuePointer
     case .array(let element, let count):
         guard let count, count > 0 else {
-            throw RuntimeResolutionError.unsupportedDeclaration(
+            throw ABIResolutionError.unsupportedDeclaration(
                 "An aggregate array field requires a positive element count."
             )
         }
@@ -85,7 +85,7 @@ package func objcValueType(_ type: ObjCType) throws -> OpaquePointer {
         return try objcAggregateType(fields)
     case .struct(_, let fields):
         guard let fields, !fields.isEmpty, fields.allSatisfy({ $0.bitWidth == nil }) else {
-            throw RuntimeResolutionError.unsupportedDeclaration(
+            throw ABIResolutionError.unsupportedDeclaration(
                 "Opaque or bitfield structures need an adapter."
             )
         }
@@ -94,7 +94,7 @@ package func objcValueType(_ type: ObjCType) throws -> OpaquePointer {
         for field in fields { types.append(try objcValueType(field.type)) }
         return try objcAggregateType(types)
     default:
-        throw RuntimeResolutionError.unsupportedDeclaration(
+        throw ABIResolutionError.unsupportedDeclaration(
             "The Objective-C value needs an explicit ABI adapter."
         )
     }
