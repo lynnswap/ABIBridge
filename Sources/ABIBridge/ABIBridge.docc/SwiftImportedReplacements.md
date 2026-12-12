@@ -54,6 +54,6 @@ Published replacement and predecessor images remain pinned for process lifetime,
 
 ## Verification and dispatch limits
 
-Separately compiled fixtures check scalar, String, indirect-result, and value-member calls. Protected normal imports can reject mutation; writable controls separately check replacement and restoration. Device configurations are recorded in the [architecture validation guide](https://github.com/lynnswap/ABIBridge/blob/main/Tests/ArchitectureValidation/README.md). arm64e.x1 execution remains unverified, and signatures retain the invocation API's representation limits.
+Separately compiled fixtures check scalar, String, indirect-result, and value-member calls. Protected normal imports can reject mutation; writable controls separately check replacement and restoration. Device configurations are recorded in the [architecture validation guide](https://github.com/lynnswap/ABIBridge/blob/main/Tests/ArchitectureValidation/README.md). Signatures retain the invocation API's representation limits.
 
 Captured compiler-instrumented `dynamic` entries may still consult Swift's dynamic-replacement machinery. Capturing their pointer does not bypass that instrumentation.

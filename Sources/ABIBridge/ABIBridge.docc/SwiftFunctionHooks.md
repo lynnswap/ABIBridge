@@ -125,4 +125,4 @@ This interface operates on function imports. Swift receiver and metadata-dispatc
 
 ## Verification
 
-Compiled fixtures and external consumers cover generic selection, sync/async chains, ownership, error recovery, isolation, invalidation, and failed-installation cleanup. Device execution and compiler checks are recorded in the [architecture validation guide](https://github.com/lynnswap/ABIBridge/blob/main/Tests/ArchitectureValidation/README.md). arm64e.x1 execution still requires matching hardware.
+Compiled fixtures and external consumers cover generic selection, sync/async chains, ownership, error recovery, isolation, invalidation, and failed-installation cleanup. Device execution and compiler checks are recorded in the [architecture validation guide](https://github.com/lynnswap/ABIBridge/blob/main/Tests/ArchitectureValidation/README.md).

@@ -133,4 +133,4 @@ Typed receiver reads require a class compatible with the selected method. Generi
 
 ## Verification
 
-Class and value-receiver fixtures check dispatch scope, receiver identity, ownership, mutation, isolation, error recovery, and invalidation. They establish the supplied layouts rather than arbitrary foreign representations. Device results and compiler-only coverage are recorded in the [architecture validation guide](https://github.com/lynnswap/ABIBridge/blob/main/Tests/ArchitectureValidation/README.md); arm64e.x1 execution remains unverified.
+Class and value-receiver fixtures check dispatch scope, receiver identity, ownership, mutation, isolation, error recovery, and invalidation. They establish the supplied layouts rather than arbitrary foreign representations. Device results and compiler-only coverage are recorded in the [architecture validation guide](https://github.com/lynnswap/ABIBridge/blob/main/Tests/ArchitectureValidation/README.md).
