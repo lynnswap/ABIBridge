@@ -1828,10 +1828,23 @@ struct SwiftGenericCallTests {
 
     @Test func multipleBindingsConstraintsAndCompositeValuesMatchNativeCalls() async throws {
         let runtime = ABIRuntime.shared
+        let name =
+            "ManagedSwiftFixtures.equalGeneric<A where A: Swift.Equatable>(A, A) -> Swift.Bool"
+        let scalar = try await runtime.resolve(
+            .swift(
+                .function(
+                    name,
+                    as: ((Int64, Int64) -> Bool).self,
+                    genericArguments: [.type(Int64.self)]
+                )
+            )
+        )
+        #expect(try unsafe scalar.unsafeInvoke(7, 7))
+        #expect(try unsafe scalar.unsafeInvoke(7, 8) == false)
         let equal = try await runtime.resolve(
             .swift(
                 .function(
-                    "ManagedSwiftFixtures.equalGeneric<A where A: Swift.Equatable>(A, A) -> Swift.Bool",
+                    name,
                     as: (([String], [String]) -> Bool).self,
                     genericArguments: [.type([String].self)]
                 )

@@ -112,6 +112,7 @@ struct NativeCallStorageLayout: Sendable {
     }
 
     func withStorage<Result>(
+        trailingAddressCount: Int = 0,
         _ body: (UnsafeMutableBufferPointer<UnsafeMutableRawPointer?>, UnsafeMutableRawPointer)
             throws -> Result
     ) rethrows -> Result {
@@ -119,7 +120,7 @@ struct NativeCallStorageLayout: Sendable {
             bytes.initializeMemory(as: UInt8.self, repeating: 0)
             return try withUnsafeTemporaryAllocation(
                 of: UnsafeMutableRawPointer?.self,
-                capacity: offsets.count
+                capacity: offsets.count + trailingAddressCount
             ) { addresses in
                 addresses.initialize(repeating: nil)
                 defer { addresses.deinitialize() }

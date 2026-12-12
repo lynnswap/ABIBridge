@@ -80,8 +80,7 @@ final class SwiftCall: Sendable {
         }
         hasTrailingValue = trailingType != nil
         if trailingType == nil, errorPlan == nil, closure == nil,
-            generic?.binding.declaration.parameters.isEmpty != false,
-            generic?.metadata.count ?? 0 == 0, !parameters.needsEncoding,
+            !parameters.needsEncoding,
             values.result.conversion.isPlainScalar,
             values.arguments.allSatisfy({
                 $0.convention == .borrowing && $0.conversion.isPlainScalar
@@ -107,9 +106,11 @@ final class SwiftCall: Sendable {
         // Receivers and calls inside callbacks can carry image leases into another
         // lifetime even when all explicit arguments are plain bytes.
         if let scalarStorage, receiverStorage == nil, SwiftValueCodeLifetime.current == nil {
-            return try withExtendedLifetime((owner, codeOwner)) {
+            return try withExtendedLifetime((owner, codeOwner, self)) {
                 try unsafe entry.withFunction { function in
-                    try scalarStorage.withStorage { addresses, output in
+                    try scalarStorage.withStorage(
+                        trailingAddressCount: generic?.metadata.count ?? 0
+                    ) { addresses, output in
                         var index = 0
                         for value in repeat each values {
                             withUnsafeBytes(of: value) { bytes in
@@ -121,6 +122,12 @@ final class SwiftCall: Sendable {
                                 }
                             }
                             index += 1
+                        }
+                        if let generic {
+                            for address in generic.metadata.addresses {
+                                addresses[index] = address
+                                index += 1
+                            }
                         }
                         var failure: OpaquePointer?
                         guard
