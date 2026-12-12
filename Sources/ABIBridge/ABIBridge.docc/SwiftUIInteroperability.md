@@ -65,7 +65,7 @@ Compose or host `panel` using standard SwiftUI APIs. See [ABIBridgeSwiftUI](http
 
 ## Concrete values and composition
 
-The checked SDK declarations mark Text, Image, Color, and AnyView frozen. Image, Color, and AnyView lower to one owned storage reference. Text has a string-sized enum payload, a tag, and a modifier-array reference, with distinct 32-bit lowering.
+The checked SDK declarations mark Text, Image, Color, and AnyView frozen. Image, Color, and AnyView lower to one owned storage reference. Text has a string-sized enum payload, a tag, and a modifier-array reference.
 
 Consumers declare these conformances themselves. For example:
 

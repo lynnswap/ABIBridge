@@ -81,9 +81,9 @@ public struct NativeType: Sendable, Hashable {
     /// An unsigned 64-bit integer.
     public static let uint64 = scalar(ABIValueUInt64, named: "uint64_t")
     /// A pointer-sized signed integer.
-    public static let int = MemoryLayout<Int>.size == 8 ? int64 : int32
+    public static let int = int64
     /// A pointer-sized unsigned integer.
-    public static let uint = MemoryLayout<UInt>.size == 8 ? uint64 : uint32
+    public static let uint = uint64
     /// A C float.
     public static let float = scalar(ABIValueFloat, named: "float")
     /// A C double.

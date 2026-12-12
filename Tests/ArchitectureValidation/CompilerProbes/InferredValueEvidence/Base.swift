@@ -2,7 +2,6 @@
 public protocol P {}
 extension Int: P {}
 
-// One String keeps an enum that stores it in registers on arm64_32.
 @frozen public struct FrozenLabel { public var text: String; public init() { text = "f" } }
 public struct OpenLabel { public var text: String; public var n: Int64; public init() { text = "o"; n = 2 } }
 @frozen public struct FPair<T> { public var a: T; public var b: T; public init(a: T, b: T) { self.a = a; self.b = b } }

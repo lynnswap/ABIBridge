@@ -3,6 +3,7 @@
 #include <objc/message.h>
 #include <ptrauth.h>
 #include <atomic>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -87,7 +88,7 @@ const void *ABICreateSwiftProtocolClass(ABIResolutionFailure **error) {
         fail(error, ABIFailureMetadataUnavailable, "Cannot allocate a native protocol class.");
         return nullptr;
     }
-    const uint8_t pointerAlignment = sizeof(void *) == 8 ? 3 : 2;
+    constexpr uint8_t pointerAlignment = std::countr_zero(alignof(InstanceContext *));
     if (!class_addIvar(type, payloadIvar, sizeof(InstanceContext *), pointerAlignment, "^v") ||
         !class_addMethod(type, sel_registerName("dealloc"),
                         reinterpret_cast<IMP>(&destroyInstance), "v@:")) {

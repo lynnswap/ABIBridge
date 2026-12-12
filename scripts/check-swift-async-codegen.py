@@ -44,10 +44,9 @@ def main():
     counts = {'asyncImmediate': 4, 'asyncConcurrent': 4, 'asyncCaller': 5,
               'asyncMainActor': 2, 'asyncUntyped': 4, 'asyncTyped': 4,
               'asyncBothIndirect': 6, 'asyncFloatingError': 4, 'asyncMany': 21}
-    for target, sdk_name, bits in [
-        ('arm64-apple-macos15.4', 'macosx', 64),
-        ('arm64e-apple-ios18.4', 'iphoneos', 64),
-        ('arm64_32-apple-watchos11.4', 'watchos', 32),
+    for target, sdk_name in [
+        ('arm64-apple-macos15.4', 'macosx'),
+        ('arm64e-apple-ios18.4', 'iphoneos'),
     ]:
         directory = output / target
         directory.mkdir(parents=True, exist_ok=True)
@@ -79,12 +78,11 @@ def main():
             if len(descriptors) != 1:
                 raise RuntimeError(f'{target}: missing async descriptor for {name}')
             size = re.search(r', i32 (\d+) }>', descriptors[0])
-            if not size or int(size[1]) < 2 * bits // 8:
+            if not size or int(size[1]) < 16:
                 raise RuntimeError(f'{target}: invalid async context size: {descriptors[0]}')
             context_sizes[name] = int(size[1])
-        word = f'i{bits}'
         for name in ['asyncImmediate', 'asyncCaller']:
-            if parameters(declarations[name])[1:3] != [word, word]:
+            if parameters(declarations[name])[1:3] != ['i64', 'i64']:
                 raise RuntimeError(f'{target}: caller-isolation prefix changed for {name}')
         indirect = parameters(declarations['asyncBothIndirect'])
         if 'swiftasync' in indirect[0] or 'sret' in indirect[0] or 'swiftasync' not in indirect[1] or indirect[-1] != 'ptr':
@@ -94,7 +92,7 @@ def main():
             if 'swifterror' in call.split():
                 raise RuntimeError(f'{target}: async completion must not use the synchronous error register: {call}')
         error_completions = [call for call in returns if 'swiftself' in call.split()]
-        if not any(f'swiftself inttoptr ({word} 1 to ptr)' in call for call in error_completions):
+        if not any('swiftself inttoptr (i64 1 to ptr)' in call for call in error_completions):
             raise RuntimeError(f'{target}: missing typed-error completion indicator')
         if not all(name in caller for name in ['swift_task_alloc', 'swift_task_dealloc']):
             raise RuntimeError(f'{target}: missing task-context allocation evidence')

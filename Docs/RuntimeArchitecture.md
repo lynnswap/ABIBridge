@@ -48,14 +48,14 @@ Swift callers receive `ABIResolutionError` directly. The C interface uses the sa
 
 | Target or fixture | Contract | Routine CI |
 | --- | --- | --- |
-| `ABIBridgeCoreTests` | Pointer mutation, partial memory reads, native resolution outcomes, Objective-C dispatch and object ownership | Four environment entries |
-| `ABIBridgeRuntimeTests` | Image/symbol interpretation, metadata, physical call plans, callback allocation and ownership | The same four entries, in the same jobs |
+| `ABIBridgeCoreTests` | Pointer mutation, partial memory reads, native resolution outcomes, Objective-C dispatch and object ownership | macOS on every PR and iOS Simulator for changes to the tested targets and their dependencies |
+| `ABIBridgeRuntimeTests` | Image/symbol interpretation, metadata, physical call plans, callback allocation and ownership | Same jobs as `ABIBridgeCoreTests` |
 | `ABIBridgeTests` | Public API combinations, formal binding and selection, value conversion, errors, and handle lifetimes | macOS with Xcode 27 |
 | `ConformanceMatrixTests` in `ABIBridgeTests` | Results of declaration and value kinds against compiled callers, per provider build variant; unsupported cells are recorded known issues | Three variants; all six locally |
-| Selected `Tests/NativeConsumer` clients | External imports, C/C++/Objective-C++ headers, optimized C linkage, compiler-sensitive generic and async public entry points | macOS with both Xcodes |
+| Selected `Tests/NativeConsumer` clients | External imports, C/C++/Objective-C++ headers, optimized C linkage, compiler-sensitive generic and async public entry points | macOS with Xcode 27 |
 | `SwiftUIConsumer` and its contract check | Public SwiftUI construction, plugin views, and ownership | macOS with Xcode 27 |
 | `ABIBridgeLocalTests` | Hook timing loops and 10,000 closure handoffs | Local only |
-| Full native consumers, architecture probes, and runtime benchmarks | Exhaustive combinations, generated-code checks, timing, and device-specific behavior | Local only |
+| Full native consumers, device probes and runtime benchmarks | Exhaustive combinations, timing and device-specific behavior | Local only |
 
 See [What CI runs](../CONTRIBUTING.md#what-ci-runs) for the environment matrix. Those jobs sample compiler/OS combinations without isolating compiler changes from OS changes or covering every supported OS release. Host-compiled temporary libraries run only on macOS. SwiftUI platform builds check compilation; runtime tests do not cover its Simulator behavior or device pointer authentication.
 
@@ -63,7 +63,7 @@ See [What CI runs](../CONTRIBUTING.md#what-ci-runs) for the environment matrix. 
 
 Runtime tests compare native calls with separately compiled Swift and Objective-C fixtures. They cover register/stack overflow arguments, direct and indirect results, managed and resilient values, typed errors, suspension, generic metadata and witnesses, class dispatch, callback entry-page expansion, and native closure retention after call-cache eviction. Metadata tests compare offsets and type identities with compiler-created values.
 
-Focused external consumers exercise generic public declarations with explicit-value and async clients, synchronous/throwing/async hooks, and Release C inspection linkage. Both CI toolchains check public compiler workarounds.
+Focused external consumers exercise generic public declarations with explicit-value and async clients, synchronous/throwing/async hooks, and Release C inspection linkage. These clients run on every pull request.
 
 ### Functional assertions and local workloads
 

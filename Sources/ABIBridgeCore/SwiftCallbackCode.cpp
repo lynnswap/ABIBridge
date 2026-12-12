@@ -12,8 +12,7 @@ extern "C" void ABISwiftCallbackAssembly(void);
 extern "C" void ABISwiftAsyncCallbackAssembly(void);
 
 namespace {
-// The code and configuration have matching 32-byte strides on every target,
-// including arm64_32. Only data is written; executable bytes come from __TEXT.
+// Each configuration matches the 32-byte stride of its entry in __TEXT.
 struct Configuration { uint64_t context, entry, discriminator, closure; };
 static_assert(sizeof(Configuration) == 32);
 constexpr size_t entryCount = PAGE_MAX_SIZE / sizeof(Configuration);

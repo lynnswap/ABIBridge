@@ -4,8 +4,8 @@
 #434 decides whether a struct or enum without an explicit ABI is loadable
 from records the compiler writes instead of from the addressable-for-
 dependencies value-witness bit (AFD). This check compiles the fixtures in
-Tests/ArchitectureValidation/CompilerProbes/InferredValueEvidence for arm64,
-arm64e, and arm64_32 at -Onone and -O: a provider with and without library
+Tests/ArchitectureValidation/CompilerProbes/InferredValueEvidence for arm64
+and arm64e at -Onone and -O: a provider with and without library
 evolution, and a client without it that stores and extends the types of a
 library-evolution base. From the IR it reads only what the rules read: field
 records, the first word of property descriptors, the symbols that spell
@@ -54,7 +54,6 @@ import subprocess
 TARGETS = [
     ("arm64-apple-macos15.4", "macosx"),
     ("arm64e-apple-ios18.4", "iphoneos"),
-    ("arm64_32-apple-watchos11.4", "watchos"),
 ]
 OPTIMIZATIONS = ["-Onone", "-O"]
 PROVIDER, BASE, CLIENT = "EvidenceProvider", "EvidenceBase", "EvidenceClient"

@@ -72,33 +72,54 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      devices: ${{ steps.coverage.outputs.devices }}
+      simulator: ${{ steps.coverage.outputs.simulator }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Test the dispatching automation, including for older release targets.
-          ref: ${{ github.workflow_sha }}
+          ref: ${{ github.event_name == 'pull_request' && github.sha || github.workflow_sha }}
+          fetch-depth: 2
           persist-credentials: false
+      - name: Select pull request coverage
+        id: coverage
+        if: github.event_name == 'pull_request' && !inputs.revision
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci_platforms.py "$BASE_SHA" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
 
   runtime-tests:
-    name: Runtime and compiler codegen (Xcode 27.0)
+    name: Runtime and compiler codegen (Xcode 27)
     needs: prior-validation
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' }}
     runs-on: xcode-27
     timeout-minutes: 30
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
           fetch-depth: 2
-      - name: Show toolchain
+      - &select-xcode
+        name: Select Xcode
         run: |
+          # The hosted image can lag behind Xcode releases.
+          version=27.3
+          if [[ ! -d "/Applications/Xcode_${version}.app/Contents/Developer" ]]; then
+            echo "::notice::Xcode 27.3 is unavailable on this runner. Using 27.2."
+            version=27.2
+          fi
+          export DEVELOPER_DIR="/Applications/Xcode_${version}.app/Contents/Developer"
+          {
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR"
+            echo "XCODE_VERSION=$version"
+            echo "ABI_TEST_BUILD_DIR=$RUNNER_TEMP/DerivedData"
+            echo "ABI_CONSUMER_BUILD_DIR=$RUNNER_TEMP/NativeConsumer"
+          } >> "$GITHUB_ENV"
           xcodebuild -version
           xcrun swift --version
-          echo "ABI_TEST_BUILD_DIR=$RUNNER_TEMP/DerivedData" >> "$GITHUB_ENV"
       - name: Test Core and Runtime on macOS
         if: ${{ !cancelled() }}
         timeout-minutes: 25
@@ -120,31 +141,24 @@ jobs:
         if: always() && (failure() || cancelled())
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: runtime-tests-xcode-27.0-${{ github.run_attempt }}
+          name: runtime-tests-xcode-${{ env.XCODE_VERSION }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/DerivedData/Logs/Test
           if-no-files-found: warn
           retention-days: 7
 
   consumer-tests:
-    name: Consumers (Xcode 27.0)
+    name: Consumers (Xcode 27)
     needs: prior-validation
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' }}
     runs-on: xcode-27
     timeout-minutes: 40
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
           fetch-depth: 2
-      - name: Show toolchain
-        run: |
-          xcodebuild -version
-          xcrun swift --version
-          echo "ABI_TEST_BUILD_DIR=$RUNNER_TEMP/DerivedData" >> "$GITHUB_ENV"
-          echo "ABI_CONSUMER_BUILD_DIR=$RUNNER_TEMP/NativeConsumer" >> "$GITHUB_ENV"
+      - *select-xcode
       - name: Test public compiler boundaries and optimized native linkage
         if: ${{ !cancelled() }}
         timeout-minutes: 25
@@ -162,30 +176,24 @@ jobs:
         if: always() && (failure() || cancelled())
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: consumer-tests-xcode-27.0-${{ github.run_attempt }}
+          name: consumer-tests-xcode-${{ env.XCODE_VERSION }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/DerivedData/Logs/Test
           if-no-files-found: warn
           retention-days: 7
 
   public-api-tests:
-    name: Public API (Xcode 27.0)
+    name: Public API (Xcode 27)
     needs: prior-validation
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' }}
     runs-on: xcode-27
     timeout-minutes: 40
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
           fetch-depth: 2
-      - name: Show toolchain
-        run: |
-          xcodebuild -version
-          xcrun swift --version
-          echo "ABI_TEST_BUILD_DIR=$RUNNER_TEMP/DerivedData" >> "$GITHUB_ENV"
+      - *select-xcode
       - name: Check whitespace and manifest
         run: |
           git diff --check HEAD^ HEAD
@@ -205,19 +213,18 @@ jobs:
         if: always() && (failure() || cancelled())
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: api-tests-xcode-27.0-${{ github.run_attempt }}
+          name: api-tests-xcode-${{ env.XCODE_VERSION }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/DerivedData/Logs/Test
           if-no-files-found: warn
           retention-days: 7
 
   platform-builds:
-    name: Apple device SDK builds (${{ matrix.platforms }}, Xcode 27.0)
-    needs: prior-validation
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' }}
+    name: Apple device SDK builds (${{ matrix.platforms }}, Xcode 27)
+    needs: [prior-validation, release-tests]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' && needs.release-tests.outputs.devices != 'false' }}
     runs-on: xcode-27
     timeout-minutes: 40
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
       ABI_DEVICE_PLATFORMS: ${{ matrix.platforms }}
     strategy:
       fail-fast: false
@@ -228,10 +235,7 @@ jobs:
         with:
           ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
-      - name: Show toolchain
-        run: |
-          xcodebuild -version
-          xcrun swift --version
+      - *select-xcode
       - name: Build Apple platforms
         if: ${{ !cancelled() }}
         timeout-minutes: 35
@@ -240,11 +244,17 @@ jobs:
           read -r -a task_platforms <<< "$ABI_DEVICE_PLATFORMS"
           # Keep both SDK schemes uninstrumented so their dependencies can be reused.
           for task_platform in "${task_platforms[@]}"; do
+            task_settings=(CODE_SIGNING_ALLOWED=NO ENABLE_CODE_COVERAGE=NO)
+            if [[ "$task_platform" == watchOS ]]; then
+              # Older release revisions can still support arm64_32.
+              task_watchos=$(xcrun swift package dump-package | jq -er '.platforms[] | select(.platformName == "watchos") | .version')
+              task_settings+=("WATCHOS_DEPLOYMENT_TARGET=$task_watchos")
+            fi
             echo "::group::Build $task_platform"
             if ! xcodebuild build -scheme ABIBridge \
               -destination "generic/platform=$task_platform" \
               -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-              WATCHOS_DEPLOYMENT_TARGET=11.4 CODE_SIGNING_ALLOWED=NO ENABLE_CODE_COVERAGE=NO; then
+              "${task_settings[@]}"; then
               task_status=1
             fi
             if [[ "$task_platform" == iOS ]]; then
@@ -258,7 +268,7 @@ jobs:
               if ! xcodebuild build -scheme ABIBridgeSwiftUI \
                 -destination "generic/platform=$task_platform" \
                 -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-                WATCHOS_DEPLOYMENT_TARGET=11.4 CODE_SIGNING_ALLOWED=NO ENABLE_CODE_COVERAGE=NO; then
+                "${task_settings[@]}"; then
                 task_status=1
               fi
             fi
@@ -267,22 +277,17 @@ jobs:
           exit "$task_status"
 
   simulator-tests:
-    name: iOS Simulator (Xcode 27.0)
-    needs: prior-validation
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' }}
+    name: iOS Simulator (Xcode 27)
+    needs: [prior-validation, release-tests]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' && needs.release-tests.outputs.simulator != 'false' }}
     runs-on: xcode-27
     timeout-minutes: 40
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
-      - name: Show toolchain
-        run: |
-          xcodebuild -version
-          xcrun swift --version
+      - *select-xcode
       - name: Test Core and Runtime on iOS Simulator
         if: ${{ !cancelled() && hashFiles('scripts/test-simulators.py') != '' }}
         timeout-minutes: 35
@@ -304,7 +309,7 @@ jobs:
         if: always() && (failure() || cancelled())
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: simulator-tests-xcode-27.0-${{ github.run_attempt }}
+          name: simulator-tests-xcode-${{ env.XCODE_VERSION }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/SimulatorResults
             ${{ runner.temp }}/DerivedData/Logs/Test
@@ -313,8 +318,18 @@ jobs:
 
   validated-tree:
     name: Record the validated tree
-    needs: [release-tests, runtime-tests, consumer-tests, public-api-tests, platform-builds, simulator-tests]
-    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    needs: [prior-validation, release-tests, runtime-tests, consumer-tests, public-api-tests, platform-builds, simulator-tests]
+    # An intentional platform skip still validates the PR. Never publish
+    # a record if a required job failed, was cancelled, or did not run.
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && github.event.action != 'closed' &&
+          needs.prior-validation.result == 'success' && needs.release-tests.result == 'success' &&
+          needs.runtime-tests.result == 'success' && needs.consumer-tests.result == 'success' &&
+          needs.public-api-tests.result == 'success' &&
+          (needs.platform-builds.result == 'success' ||
+           (needs.release-tests.outputs.devices == 'false' && needs.platform-builds.result == 'skipped')) &&
+          (needs.simulator-tests.result == 'success' ||
+           (needs.release-tests.outputs.simulator == 'false' && needs.simulator-tests.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

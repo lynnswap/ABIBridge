@@ -85,7 +85,7 @@ def run_platform(platform, root, build_dir, result_dir, test_minutes, only_testi
         print(f'{platform}: {runtime["name"]}, {kind["name"]}, {device}', flush=True)
         common = ['xcodebuild', '-workspace', str(root / 'ABIBridge.xcworkspace'),
                   '-destination', f'platform={platform} Simulator,id={device}',
-                  '-derivedDataPath', str(build_dir), 'WATCHOS_DEPLOYMENT_TARGET=11.4',
+                  '-derivedDataPath', str(build_dir), 'WATCHOS_DEPLOYMENT_TARGET=27.0',
                   'CODE_SIGNING_ALLOWED=NO']
         try:
             deadline = time.monotonic() + test_minutes * 60

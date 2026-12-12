@@ -20,8 +20,7 @@ parser.add_argument('--include-arm64e-x1', action='store_true',
                     help='Also check the Xcode 27 arm64e.x1 ABI')
 arguments = parser.parse_args()
 targets = [('arm64-apple-macos15.4', 'macosx'),
-           ('arm64e-apple-ios18.4', 'iphoneos'),
-           ('arm64_32-apple-watchos11.4', 'watchos')]
+           ('arm64e-apple-ios18.4', 'iphoneos')]
 if arguments.include_arm64e_x1:
     targets.append(('arm64e.x1-apple-ios18.4', 'iphoneos'))
 for target, sdk_name in targets:
@@ -80,13 +79,13 @@ def check_async_typed_error(provider):
             'Formal argument and method-level metadata and conformance must precede the error output')
     return header
 
-def check_delegate(provider, caller, sil, registration, pac, narrow, evolution):
+def check_delegate(provider, caller, sil, registration, pac, evolution):
     """Compare native class witnesses and the actual dynamic registration code."""
-    expected = {'receive': ['i32', 'i32', 'i32', 'ptr', 'i64'] if narrow else ['i64', 'ptr', 'ptr', 'i64'],
-                'consume': ['i32', 'i32', 'i32', 'ptr'] if narrow else ['i64', 'ptr', 'ptr'],
+    expected = {'receive': ['i64', 'ptr', 'ptr', 'i64'],
+                'consume': ['i64', 'ptr', 'ptr'],
                 'accept': ['ptr'],
-                'fail': ['i32', 'i32', 'i32'] if narrow else ['i64', 'ptr'],
-                'typedFail': ['i32', 'i32', 'i32'] if narrow else ['i64', 'ptr'],
+                'fail': ['i64', 'ptr'],
+                'typedFail': ['i64', 'ptr'],
                 'finish': ['i1']}
     ownership = {'receive': '(@guaranteed String, @guaranteed DelegateToken, Int64, @guaranteed DelegateObject)',
                  'consume': '(@owned String, @owned DelegateToken, @guaranteed DelegateObject)',
@@ -151,7 +150,7 @@ for run in json.loads((ROOT/'run-report.json').read_text())['runs']:
     directory = ROOT / run['directory']
     provider, caller = [(directory/name).read_text() for name in ['provider.ll', 'caller.ll']]
     pac = run['target'].startswith(('arm64e-', 'arm64e.x1-'))
-    word = 4 if run['target'].startswith('arm64_32-') else 8
+    word = 8
     proto = next(line for line in provider.splitlines() if line.startswith('@"$s12WitnessProbe0B0Mp" ='))
     flags = [int(value) & 0xffffffff for value in re.findall(r'%swift.protocol_requirement \{ i32 (-?\d+), i32 0 \}', proto)]
     require([value & 0x3f for value in flags] == FLAGS, 'Requirement kinds, instance and async flags changed')
@@ -222,7 +221,7 @@ for run in json.loads((ROOT/'run-report.json').read_text())['runs']:
     require('@swift_getWitnessTable(' in conditional,'Conditional conformance must obtain its instantiated table through runtime')
     result = {key:run[key] for key in ['xcode','target','library_evolution','directory']}
     result['delegate'] = check_delegate(provider, caller, (directory/'provider.sil').read_text(),
-                                        (directory/'registration.ll').read_text(), pac, word == 4,
+                                        (directory/'registration.ll').read_text(), pac,
                                         run['library_evolution'])
     result['async_typed_error'] = check_async_typed_error(provider)
     result.update({'word_size':word,'pointer_authentication':pac,'requirements':[{'slot':i+1,'name':name,'flags':flags[i],'kind':flags[i]&15,'discriminator':flags[i]>>16} for i,name in enumerate(NAMES)],'tables':table_rows,'calls':calls,'generic_conformances':conformances})

@@ -208,11 +208,7 @@ size_t ABISwiftImageConformanceDescriptors(const void *address, const void *prot
     Dl_info image{};
     if (!dladdr(address, &image)) return 0;
     unsigned long size = 0;
-#if __LP64__
     auto header = static_cast<const mach_header_64 *>(image.dli_fbase);
-#else
-    auto header = static_cast<const mach_header *>(image.dli_fbase);
-#endif
     auto section = reinterpret_cast<const char *>(getsectiondata(header, "__TEXT", "__swift5_proto", &size));
     size_t count = 0;
     // Each record is a direct relative reference to a conformance descriptor,
@@ -790,11 +786,7 @@ bool ABISwiftModuleSetsAddressableForDependencies(const void *metadata) {
     const char *module = descriptor ? declaringModule(descriptor) : nullptr;
     Dl_info image{};
     if (!module || !dladdr(descriptor, &image)) return false;
-#if __LP64__
     auto header = static_cast<const mach_header_64 *>(image.dli_fbase);
-#else
-    auto header = static_cast<const mach_header *>(image.dli_fbase);
-#endif
     // Noncopyable types are recorded separately from older runtimes' view.
     for (const char *name : {"__swift5_types", "__swift5_types2"}) {
         unsigned long size = 0;
@@ -963,11 +955,7 @@ ABISwiftSyntax *ABICopySwiftAssociatedTypeSyntax(const void *metadata, const voi
     Dl_info image{};
     if (!dladdr(ABISwiftConformanceDescriptor(witness), &image)) return nullptr;
     unsigned long size = 0;
-#if __LP64__
     auto header = static_cast<const mach_header_64 *>(image.dli_fbase);
-#else
-    auto header = static_cast<const mach_header *>(image.dli_fbase);
-#endif
     auto section = reinterpret_cast<const char *>(getsectiondata(header, "__TEXT", "__swift5_assocty", &size));
     if (!section) return nullptr;
     const void *protocolType = ABISwiftProtocolTypeMetadata(protocol);

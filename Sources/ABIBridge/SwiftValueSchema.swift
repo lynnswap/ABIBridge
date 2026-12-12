@@ -491,9 +491,7 @@ struct SwiftValueSchema: Sendable {
                 metadata: Value.self
             )
         } else if base == String.self {
-            let word = try RuntimeValueType(
-                scalar: MemoryLayout<UInt>.size == 8 ? ABIValueUInt64 : ABIValueUInt32
-            )
+            let word = try RuntimeValueType(scalar: ABIValueUInt64)
             let count = MemoryLayout<String>.size / MemoryLayout<UInt>.size
             schema = Self(
                 type: try RuntimeValueType(fields: Array(repeating: word, count: count)),

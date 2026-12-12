@@ -38,13 +38,10 @@ struct ObjCValueCodec<Value>: Sendable {
             case is UInt16.Type: encoding = "S"
             case is Int32.Type: encoding = "i"
             case is UInt32.Type: encoding = "I"
-            case is Int64.Type: encoding = "q"
-            case is UInt64.Type: encoding = "Q"
-            case is Int.Type: encoding = size == 8 ? "q" : "i"
-            case is UInt.Type: encoding = size == 8 ? "Q" : "I"
+            case is Int64.Type, is Int.Type: encoding = "q"
+            case is UInt64.Type, is UInt.Type: encoding = "Q"
             case is Float.Type: encoding = "f"
-            case is Double.Type: encoding = "d"
-            case is CGFloat.Type: encoding = size == 8 ? "d" : "f"
+            case is Double.Type, is CGFloat.Type: encoding = "d"
             case is CGPoint.Type: encoding = String(cString: ABIObjCEncodingPoint())
             case is CGSize.Type: encoding = String(cString: ABIObjCEncodingSize())
             case is CGRect.Type: encoding = String(cString: ABIObjCEncodingRect())

@@ -1,6 +1,6 @@
 # Architecture and replacement validation
 
-This package compares compiler-generated calls with ABIBridge's invocation machinery. The probes cover arm64, arm64e, and arm64_32. Use the [contributor guide](../../CONTRIBUTING.md) to run tests and device probes. The `replacement` mode checks the internal Objective-C callback boundary on a signed device host; public hook APIs have separate probes below.
+This package compares compiler-generated calls with ABIBridge's invocation machinery. The probes cover arm64 and arm64e. Use the [contributor guide](../../CONTRIBUTING.md) to run tests and device probes. The `replacement` mode checks the internal Objective-C callback boundary on a signed device host; public hook APIs have separate probes below.
 
 ## Full iPhone Air validation
 
@@ -150,7 +150,7 @@ The arm64e iPhone Air writable control passed these managed cases, including all
 
 The `swift` mode compares concrete method and getter calls on existing generic class instances with compiler calls. It covers protocol-witness context from self, complete relative declarations, a generic superclass, distinct instantiated metadata, retained calls after cache removal, and final receiver release. These calls use the existing bound Swift member APIs. Same-type constrained methods and getters are compared with compiler calls through a generic superclass, while an additional protocol-witness requirement remains an adapter case.
 
-Run `python3 scripts/check-swift-generic-receiver-codegen.py` from the repository root to compare concrete generic members with nongeneric controls for arm64, arm64e, and arm64_32. The probe also records dependent argument/result indirection and the extra metadata argument of an independently generic method. Compilation evidence does not establish runtime behavior on an untested architecture.
+Run `python3 scripts/check-swift-generic-receiver-codegen.py` from the repository root to compare concrete generic members with nongeneric controls for arm64 and arm64e. The probe also records dependent argument/result indirection and the extra metadata argument of an independently generic method. Compilation evidence does not establish runtime behavior on an untested architecture.
 
 ## Compiled Swift replacements
 
@@ -252,7 +252,7 @@ All 12 checks passed in a Release arm64e build on iPhone Air (iOS 27, build 24A4
 
 The `swift-async` mode exercises public async functions and members through the native transport. It verifies owned String results, caller-isolation payloads and task-local state, executor restoration, cooperative cancellation, native errors, independent indirect success/error outputs, and stack arguments.
 
-All eight checks passed in a Release arm64e build on iPhone Air (iOS 27, build 24A435), with pointer authentication enabled. The report is `Documents/architecture-swift-async.json`. macOS tests also execute the transport on arm64; arm64_32 is separately compiled.
+All eight checks passed in a Release arm64e build on iPhone Air (iOS 27, build 24A435), with pointer authentication enabled. The report is `Documents/architecture-swift-async.json`. macOS tests also execute the transport on arm64.
 
 ## Throwing Swift closure values
 
@@ -266,7 +266,7 @@ The `swiftui` mode compares rendered Text, Image, Color, and AnyView values, an 
 
 The public ABIBridgeSwiftUI product replaces the prototype's retaining wrapper with NativeSwiftView. Its 22-check run adds non-View diagnostics, original-value reuse after failed conversion, copied-view ownership after releasing the original opaque result, and final model release. All 22 checks passed in macOS Debug/Release and in the iOS 27 iPhone Air Simulator. The public wrapper also builds for arm64e devices and watchOS; the initial physical-device evidence above remains the 18-check prototype run. The external consumer exercises the same public API without the provider module; its compile controls enforce MainActor construction/non-Sendable values and its native-only link control excludes SwiftUI.
 
-The host app's **Open SwiftUI demo** button exposes the same three routes for interaction; `--swiftui-demo opaque` opens it directly (`host` and `composed` select the other routes). Increment runs through a native Swift closure and changes both the counter and red/blue panel. All three routes were exercised in the iPhone Air Simulator (iOS 27). The external SwiftUIConsumer separately compiles without the provider's module and renders its private some View result; `scripts/check-swiftui-codegen.py` records arm64, arm64e, and arm64_32 compiler evidence. These fixtures do not install SwiftUI conformances in the ABIBridge product.
+The host app's **Open SwiftUI demo** button exposes the same three routes for interaction; `--swiftui-demo opaque` opens it directly (`host` and `composed` select the other routes). Increment runs through a native Swift closure and changes both the counter and red/blue panel. All three routes were exercised in the iPhone Air Simulator (iOS 27). The external SwiftUIConsumer separately compiles without the provider's module and renders its private some View result; `scripts/check-swiftui-codegen.py` checks SwiftUI lowering on macOS arm64, iOS arm64e and watchOS arm64. These fixtures do not install SwiftUI conformances in the ABIBridge product.
 
 ## Opaque Swift results
 
@@ -302,4 +302,4 @@ The package regression suite additionally distinguishes same-named private class
 
 `swift-method-hooks` also runs `SwiftWitnessHooks.swift` against the separately compiled provider/caller frameworks. It covers conformance isolation, repeated lookup after publication, predecessor capture and compiled replacement, value accessors, static/initializer requirements, async descriptor publication, and generic/conditional Self filtering. Build with `scripts/build-device-validation.sh arm64e`, then run `--probe swift-method-hooks`; the completed report must record `pacCompiled: true` to establish arm64e runtime authentication evidence.
 
-`python3 scripts/check-swift-witness-codegen.py` checks compiler-emitted slots, requirement flags/discriminators, sync code versus async descriptor authentication, associated-type entries, and generic/conditional instantiation for macOS arm64, iOS arm64e, and watchOS arm64_32, with library evolution enabled and disabled. `scripts/test-codegen.sh` includes it for each selected Xcode. Compiler checks and cross-compilation do not establish device execution.
+`python3 scripts/check-swift-witness-codegen.py` checks compiler-emitted slots, requirement flags/discriminators, sync code versus async descriptor authentication, associated-type entries, and generic/conditional instantiation for macOS arm64 and iOS arm64e, with library evolution enabled and disabled. `scripts/test-codegen.sh` includes it for each selected Xcode. Compiler checks and cross-compilation do not establish device execution.

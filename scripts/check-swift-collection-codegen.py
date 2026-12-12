@@ -16,10 +16,9 @@ def main():
     output = root / ".build/swift-collection-codegen"
     fixtures = sorted(str(path) for path in (root / "Tests/ManagedSwiftFixtures").glob("*.swift"))
     reports = []
-    for target, sdk_name, bits in [
-        ("arm64-apple-macos15.4", "macosx", 64),
-        ("arm64e-apple-ios18.4", "iphoneos", 64),
-        ("arm64_32-apple-watchos11.4", "watchos", 32),
+    for target, sdk_name in [
+        ("arm64-apple-macos15.4", "macosx"),
+        ("arm64e-apple-ios18.4", "iphoneos"),
     ]:
         directory = output / target
         directory.mkdir(parents=True, exist_ok=True)
@@ -30,13 +29,10 @@ def main():
             "-module-name", "ManagedSwiftFixtures", "-target", target, "-sdk", sdk,
             "-emit-ir", *fixtures, "-o", str(ir_path))
         ir = ir_path.read_text()
-        word = f"i{bits}"
-        string_words = 2 if bits == 64 else 3
         expected = [
             ("applyArrayClosure", "ptr", ["ptr"]),
-            ("applyOptionalArrayClosure", word, [word]),
-            ("applyOptionalStringClosure", "{ " + ", ".join([word] * string_words) + " }",
-             [word] * string_words),
+            ("applyOptionalArrayClosure", "i64", ["i64"]),
+            ("applyOptionalStringClosure", "{ i64, i64 }", ["i64", "i64"]),
         ]
         calls = {}
         for name, result, arguments in expected:
