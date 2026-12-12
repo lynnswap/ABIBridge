@@ -7,7 +7,7 @@ import Synchronization
 
 enum SwiftTypeCacheKey: Hashable, Sendable {
     case declaration(
-        name: String,
+        name: NativeSymbolSpelling,
         image: NativeImageIdentity,
         representation: ObjectIdentifier?,
         arguments: [NativeSwiftGenericArgument.Identity]
@@ -1294,7 +1294,7 @@ extension ABIRuntime {
         guard scope == .automatic else { return try prepare() }
         return try resolver.resolveSwift(
             .nominalType(
-                Array(specification.name.utf8),
+                NativeSymbolSpelling(specification.name),
                 specification.representation.map(ObjectIdentifier.init),
                 specification.genericArguments.map(\.identity),
                 .automatic
@@ -1327,7 +1327,7 @@ extension ABIRuntime {
         revision: UInt64
     ) throws -> NativeSwiftType {
         let key = SwiftTypeCacheKey.declaration(
-            name: name,
+            name: NativeSymbolSpelling(name),
             image: descriptor.image.identity,
             representation: representation.map(ObjectIdentifier.init),
             arguments: genericArguments.map(\.identity)
