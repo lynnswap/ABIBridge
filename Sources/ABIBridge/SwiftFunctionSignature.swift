@@ -266,6 +266,7 @@ struct SwiftCallValues: Sendable {
         func makeStorage() -> NativeValueStorage { conversion.makeStorage() }
     }
     let arguments: [Argument]
+    private let consumes: [Bool]
     let result: Result
 
     /// - Parameters:
@@ -296,6 +297,7 @@ struct SwiftCallValues: Sendable {
                 asynchronous: signature.isAsync
             )
         }
+        consumes = arguments.map(\.consumes)
         let resultPlan: SwiftGenericResult? =
             switch resultPlan {
             case .host?, nil: opaqueResult.map { .runtimeValue($0.value) } ?? resultPlan
@@ -452,7 +454,7 @@ struct SwiftCallValues: Sendable {
             )
             index += 1
         }
-        return SwiftValueTransfer(storage: storage, consumes: arguments.map(\.consumes))
+        return SwiftValueTransfer(storage: storage, consumes: consumes)
     }
 
     func decode<Output>(

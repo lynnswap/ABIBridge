@@ -11,8 +11,10 @@ final class SwiftGenericArgumentBuffer: @unchecked Sendable {
     private let storage: NativeValueStorage
     let count: Int
     var address: UInt { UInt(bitPattern: storage.address) }
-    var addresses: [UnsafeMutableRawPointer?] {
-        (0..<count).map { storage.address.advanced(by: $0 * MemoryLayout<UInt>.stride) }
+    var addresses: some RandomAccessCollection<UnsafeMutableRawPointer?> {
+        (0..<count).lazy.map { [storage] index in
+            storage.address.advanced(by: index * MemoryLayout<UInt>.stride)
+        }
     }
     init(_ words: [UInt]) {
         count = words.count

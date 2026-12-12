@@ -88,7 +88,16 @@ struct SwiftHostConversion: Sendable {
 
     var isPlainScalar: Bool {
         guard case .identity = kind else { return false }
-        return schema.kind == .scalar
+        if schema.kind == .scalar { return true }
+        // An unconstrained generic parameter passes even a numeric scalar
+        // indirectly. Only the host type identifies its ownership here.
+        guard schema.kind == .addressOnly else { return false }
+        func isScalar<Value>(_: Value.Type) -> Bool {
+            (CValueCodec<Value>.isScalar || Value.self == Bool.self)
+                && schema.type.size == MemoryLayout<Value>.size
+                && schema.type.alignment == MemoryLayout<Value>.alignment
+        }
+        return _openExistential(host, do: isScalar)
     }
 
     var tuple: SwiftTupleValuePlan? {
