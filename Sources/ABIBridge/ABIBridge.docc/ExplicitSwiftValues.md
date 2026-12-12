@@ -40,7 +40,7 @@ extension Sample.Choice: ABIBridgeSwiftValue {
 
 Typed Swift operations inspect the actual case when copying or destroying the value. The bridge does not retain every payload word as though it were always an object pointer.
 
-``NativeType`` computes natural C field offsets. Swift can reuse a nested value's trailing padding, so flatten scalar descriptions when needed to preserve the actual offsets. The compiler supplies storage size, stride, and alignment independently. On arm64_32, this enum has two UInt32 payload components before its tag and retains 8-byte alignment.
+``NativeType`` computes natural C field offsets. Swift can reuse a nested value's trailing padding, so flatten scalar descriptions when needed to preserve the actual offsets. The compiler supplies storage size, stride, and alignment independently.
 
 The descriptor must cover the Swift size without exceeding its stride, and every scalar field must lie within accessible bytes. Native transfers exclude aggregate trailing padding; owned allocations preserve Swift alignment and stride. Matching these bounds still does not prove that the component layout matches the native ABI.
 
@@ -90,6 +90,6 @@ To describe a Swift type for one lookup without a conformance, pass its ``Native
 
 This conformance describes a value representation. Generic bindings, existential containers, tuples, nested closures, and runtime-only noncopyable values follow the separate contracts in <doc:SwiftValues>. Closure preparation fails before publication if the nominal identity cannot be established from the metatype. Metadata size or a matching descriptor extent alone does not establish a callable declaration.
 
-The fixtures verify mixed reference/floating structs, tagged reference-bearing enums, large indirect fixed values, callbacks and returned closures, member ownership, and rejected undersized layouts. Compiler probes cover arm64, arm64e, and arm64_32; execution evidence is recorded separately.
+The fixtures verify mixed reference/floating structs, tagged reference-bearing enums, large indirect fixed values, callbacks and returned closures, member ownership, and rejected undersized layouts. Compiler probes cover arm64 and arm64e. Execution evidence is recorded separately.
 
 Use <doc:GenericSwiftValues> for generic declaration conventions and <doc:ManagedSwiftValues> when a compiled adapter is needed.

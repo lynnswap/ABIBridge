@@ -186,19 +186,10 @@ struct CValueCodec<Value>: Sendable {
         if Value.self == UInt16.self { return ABIValueUInt16 }
         if Value.self == Int32.self { return ABIValueInt32 }
         if Value.self == UInt32.self { return ABIValueUInt32 }
-        if Value.self == Int64.self { return ABIValueInt64 }
-        if Value.self == UInt64.self { return ABIValueUInt64 }
-        if Value.self == Int.self {
-            return MemoryLayout<Int>.size == 8 ? ABIValueInt64 : ABIValueInt32
-        }
-        if Value.self == UInt.self {
-            return MemoryLayout<UInt>.size == 8 ? ABIValueUInt64 : ABIValueUInt32
-        }
+        if Value.self == Int64.self || Value.self == Int.self { return ABIValueInt64 }
+        if Value.self == UInt64.self || Value.self == UInt.self { return ABIValueUInt64 }
         if Value.self == Float.self { return ABIValueFloat }
-        if Value.self == Double.self { return ABIValueDouble }
-        if Value.self == CGFloat.self {
-            return MemoryLayout<CGFloat>.size == 8 ? ABIValueDouble : ABIValueFloat
-        }
+        if Value.self == Double.self || Value.self == CGFloat.self { return ABIValueDouble }
         return nil
     }
 
@@ -209,18 +200,14 @@ struct CValueCodec<Value>: Sendable {
 
     private static func standardValueType() throws -> RuntimeValueType? {
         if Value.self == NSRange.self {
-            let field = try RuntimeValueType(
-                scalar: MemoryLayout<UInt>.size == 8 ? ABIValueUInt64 : ABIValueUInt32
-            )
+            let field = try RuntimeValueType(scalar: ABIValueUInt64)
             return try RuntimeValueType(fields: [field, field])
         }
         guard Value.self == CGPoint.self || Value.self == CGSize.self || Value.self == CGRect.self
         else {
             return nil
         }
-        let field = try RuntimeValueType(
-            scalar: MemoryLayout<CGFloat>.size == 8 ? ABIValueDouble : ABIValueFloat
-        )
+        let field = try RuntimeValueType(scalar: ABIValueDouble)
         let pair = try RuntimeValueType(fields: [field, field])
         return Value.self == CGRect.self ? try RuntimeValueType(fields: [pair, pair]) : pair
     }

@@ -222,7 +222,7 @@ package enum ImageMetadataReader {
     }
 
     // MachOKit's sequence returns nil for both malformed input and end of data.
-    // Require a zero terminator and keep each delta at full width on arm64_32.
+    // Require a zero terminator to distinguish the two cases.
     private static func decodeFunctionStarts(
         _ bytes: [UInt8],
         textAddress: UInt64?,

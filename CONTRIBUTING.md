@@ -144,7 +144,7 @@ xcodebuild build -scheme ABIBridge \
   CODE_SIGNING_ALLOWED=NO
 ```
 
-Replace `iOS` with `visionOS`, `watchOS`, or `tvOS` as needed. For watchOS, add `WATCHOS_DEPLOYMENT_TARGET=11.4` so dependencies use the supported deployment range. Repeat with `-scheme ABIBridgeSwiftUI` when changing the optional SwiftUI product.
+Replace `iOS` with `visionOS`, `watchOS`, or `tvOS` as needed. For watchOS, add `WATCHOS_DEPLOYMENT_TARGET=27.0` so dependencies use the supported deployment range. Repeat with `-scheme ABIBridgeSwiftUI` when changing the optional SwiftUI product.
 
 ### CI and release automation
 
@@ -163,7 +163,7 @@ Older `actionlint` versions do not recognize GitHub's [official `xcode-27` runne
 
 | Job | Coverage | Checks |
 | --- | --- | --- |
-| Runtime and compiler codegen | Every PR | macOS Core and Runtime tests and compiler probes for arm64, arm64e and arm64_32 |
+| Runtime and compiler codegen | Every PR | macOS Core and Runtime tests and compiler probes for arm64 and arm64e |
 | Consumers | Every PR | Focused external consumers and the SwiftUI consumer |
 | Public API | Every PR | Manifest and whitespace checks and the public API suite in four processes |
 | iOS and tvOS SDKs | Full | Both products for iOS and tvOS and a Release build of the arm64 validation app for iOS |

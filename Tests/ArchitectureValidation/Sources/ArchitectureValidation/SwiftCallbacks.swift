@@ -219,9 +219,7 @@ private final class CallbackValidationType {
     checks.append(
         "Compiled class dispatch, typed continuation, edited scalar result and invalidation passed"
     )
-    let word = try CallbackValidationType(
-        MemoryLayout<UInt>.size == 8 ? ABIValueUInt64 : ABIValueUInt32
-    )
+    let word = try CallbackValidationType(ABIValueUInt64)
     let string = try CallbackValidationType(
         Array(repeating: word, count: MemoryLayout<String>.size / MemoryLayout<UInt>.size)
     )

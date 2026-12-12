@@ -14,7 +14,7 @@ let package = Package(
         .iOS("18.4"),
         .macOS("15.4"),
         .visionOS("2.4"),
-        .watchOS("11.4"),
+        .watchOS("27.0"),
         .tvOS("18.4"),
     ],
     products: [

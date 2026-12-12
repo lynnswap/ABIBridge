@@ -419,14 +419,12 @@ struct ObjectiveCImplementationTests {
         let size: @convention(c) (AnyObject, Selector, CGSize) -> CGSize = { _, _, value in value }
         let numberSelector = NSSelectorFromString("number:")
         let sizeSelector = NSSelectorFromString("size:")
-        let integer = MemoryLayout<Int>.size == 8 ? "q" : "i"
-        let scalar = MemoryLayout<CGFloat>.size == 8 ? "d" : "f"
         #expect(
             class_addMethod(
                 base,
                 numberSelector,
                 unsafeBitCast(number, to: IMP.self),
-                "\(integer)@:\(integer)"
+                "q@:q"
             )
         )
         #expect(
@@ -442,7 +440,7 @@ struct ObjectiveCImplementationTests {
                 base,
                 sizeSelector,
                 unsafeBitCast(size, to: IMP.self),
-                "{Size=\(scalar)\(scalar)}@:{Size=\(scalar)\(scalar)}"
+                "{Size=dd}@:{Size=dd}"
             )
         )
         #expect(
@@ -450,7 +448,7 @@ struct ObjectiveCImplementationTests {
                 child,
                 sizeSelector,
                 unsafeBitCast(size, to: IMP.self),
-                "{Alias=\(scalar)\(scalar)}@:{Alias=\(scalar)\(scalar)}"
+                "{Alias=dd}@:{Alias=dd}"
             )
         )
         try autoreleasepool {

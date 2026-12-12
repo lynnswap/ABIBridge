@@ -19,10 +19,9 @@ def main():
              "resilientErrorResult", "referenceErrorResult", "floatingErrorResult",
              "scalarErrorFloatingResult", "scalarErrorVoidResult", "bothIndirectResult"]
     indirect_errors = {"largeErrorResult", "resilientErrorResult", "floatingErrorResult", "bothIndirectResult"}
-    for target, sdk_name, bits in [
-        ("arm64-apple-macos15.4", "macosx", 64),
-        ("arm64e-apple-ios18.4", "iphoneos", 64),
-        ("arm64_32-apple-watchos11.4", "watchos", 32),
+    for target, sdk_name in [
+        ("arm64-apple-macos15.4", "macosx"),
+        ("arm64e-apple-ios18.4", "iphoneos"),
     ]:
         directory = output / target
         directory.mkdir(parents=True, exist_ok=True)
@@ -59,7 +58,7 @@ def main():
         provider = fixture_ir.read_text()
         if "@swift_allocError" not in provider or "@swift_willThrowTyped" not in provider:
             raise RuntimeError(f"{target}: missing boxed versus typed error evidence")
-        if f"store ptr inttoptr (i{bits} 1 to ptr)" not in provider:
+        if "store ptr inttoptr (i64 1 to ptr)" not in provider:
             raise RuntimeError(f"{target}: re-evaluate the typed failure indicator")
         reports.append({"target": target, "declarations": declarations})
     report = {"compiler": run("xcrun", "swiftc", "--version").strip(),

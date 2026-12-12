@@ -49,10 +49,8 @@ package func objcValueType(_ type: ObjCType) throws -> OpaquePointer {
     case .ushort: kind = ABIValueUInt16
     case .int: kind = ABIValueInt32
     case .uint: kind = ABIValueUInt32
-    case .long: kind = MemoryLayout<CLong>.size == 8 ? ABIValueInt64 : ABIValueInt32
-    case .ulong: kind = MemoryLayout<CUnsignedLong>.size == 8 ? ABIValueUInt64 : ABIValueUInt32
-    case .longLong: kind = ABIValueInt64
-    case .ulongLong: kind = ABIValueUInt64
+    case .long, .longLong: kind = ABIValueInt64
+    case .ulong, .ulongLong: kind = ABIValueUInt64
     case .float: kind = ABIValueFloat
     case .double: kind = ABIValueDouble
     case .longDouble:

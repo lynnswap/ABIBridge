@@ -198,6 +198,6 @@ The same array representation applies to generic functions and initializers. A `
 
 ## Architecture support
 
-The backend provides Swift register/stack call stubs for the AArch64 targets listed in <doc:Architectures>: arm64, arm64e, and arm64_32. Arm64e builds authenticate the target using the function-pointer schema supplied by the native backend. Device-target compilation is separate from runtime testing on a pointer-authentication-enabled device.
+The backend provides Swift register/stack call stubs for arm64 and arm64e (see <doc:Architectures>). Arm64e builds authenticate the target using the function-pointer schema supplied by the native backend. Device-target compilation is separate from runtime testing on a pointer-authentication-enabled device.
 
 The register assignments follow the [Swift calling convention summary](https://github.com/swiftlang/swift/blob/main/docs/ABI/CallingConventionSummary.rst); integer-field coalescing follows [Clang's Swift ABI implementation](https://github.com/llvm/llvm-project/blob/main/clang/lib/CodeGen/SwiftCallingConv.cpp).

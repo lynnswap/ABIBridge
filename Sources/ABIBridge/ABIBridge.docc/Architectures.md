@@ -4,7 +4,7 @@ Distinguish the architecture of an inspected image from the ABI used by the call
 
 ## Supported architectures
 
-ABIBridge supports arm64, arm64e, and arm64_32.
+ABIBridge supports arm64 and arm64e. The minimum watchOS version is 27, where Xcode builds only arm64 by default.
 
 ## Inspect metadata independently of execution
 
@@ -42,7 +42,7 @@ The `import-replacement` fixture recorded the earlier VM-only behavior and the c
 
 The iPhone import used `DYLD_CHAINED_PTR_ARM64E_USERLAND24` with instruction key A, discriminator zero, and address diversity. Its captured original function authenticated correctly. Writable control storage does not establish writability of a protected import, even when maximum protections include WRITE. The macOS arm64 run also supplies no pointer-authentication evidence. See the [import-rebinding workstream](https://github.com/lynnswap/ABIBridge/issues/121) for mutation support and failure reporting. Symbol inspection and existing invocation APIs do not require disabling process security.
 
-The November 2 run also passed the `code-references` probe and the public Swift/C/C++ virtual-hook probe. See the [validation instructions](https://github.com/lynnswap/ABIBridge/blob/main/Tests/ArchitectureValidation/README.md#imported-function-replacement-probe) for the explicit TPRO host configuration. These observations do not establish runtime support on every ARM64 CPU or on arm64_32.
+The November 2 run also passed the `code-references` probe and the public Swift/C/C++ virtual-hook probe. See the [validation instructions](https://github.com/lynnswap/ABIBridge/blob/main/Tests/ArchitectureValidation/README.md#imported-function-replacement-probe) for the explicit TPRO host configuration. These observations do not establish runtime support on every ARM64 CPU.
 
 ## arm64e.x1 remains unverified at runtime
 

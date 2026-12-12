@@ -15,8 +15,9 @@ def main():
     output = root / '.build/swiftui-codegen'
     fixtures = sorted(str(path) for path in (root / 'Tests/ArchitectureValidation/Sources/SwiftUIFixtures').glob('*.swift'))
     reports = []
-    for target, sdk_name, word in [('arm64-apple-macos15.4', 'macosx', 'i64'),
-                                   ('arm64e-apple-ios18.4', 'iphoneos', 'i64'), ('arm64_32-apple-watchos11.4', 'watchos', 'i32')]:
+    for target, sdk_name in [('arm64-apple-macos15.4', 'macosx'),
+                             ('arm64e-apple-ios18.4', 'iphoneos'),
+                             ('arm64-apple-watchos27.0', 'watchos')]:
         directory = output / target
         directory.mkdir(parents=True, exist_ok=True)
         sdk = run('xcrun', '--sdk', sdk_name, '--show-sdk-path').strip()
@@ -36,10 +37,8 @@ def main():
                 raise RuntimeError(f'{target}: expected one owned provider reference: {line}')
             if name in ['echoContainer', 'wrap', 'makeComposedPanel'] and 'sret(' not in line:
                 raise RuntimeError(f'{target}: expected indirect generic/opaque result: {line}')
-            if name == 'echoText' and word == 'i64' and not line.startswith('declare swiftcc { i64, i64, i8, ptr }'):
+            if name == 'echoText' and not line.startswith('declare swiftcc { i64, i64, i8, ptr }'):
                 raise RuntimeError(f'{target}: re-evaluate frozen Text storage/tag/modifiers: {line}')
-            if name == 'echoText' and word == 'i32' and not line.startswith('declare swiftcc { i32, i32, i32, ptr }'):
-                raise RuntimeError(f'{target}: re-evaluate 32-bit Text storage/tag/modifiers: {line}')
             signatures[name] = line
         parameters = signatures['wrap'].split('"(', 1)[1].rsplit(')', 1)[0].split(', ')
         if len(parameters) != 4 or parameters[-2:] != ['ptr', 'ptr']:

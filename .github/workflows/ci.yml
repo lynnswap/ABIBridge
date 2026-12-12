@@ -253,7 +253,7 @@ jobs:
             if ! xcodebuild build -scheme ABIBridge \
               -destination "generic/platform=$task_platform" \
               -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-              WATCHOS_DEPLOYMENT_TARGET=11.4 CODE_SIGNING_ALLOWED=NO ENABLE_CODE_COVERAGE=NO; then
+              WATCHOS_DEPLOYMENT_TARGET=27.0 CODE_SIGNING_ALLOWED=NO ENABLE_CODE_COVERAGE=NO; then
               task_status=1
             fi
             if [[ "$task_platform" == iOS ]]; then
@@ -267,7 +267,7 @@ jobs:
               if ! xcodebuild build -scheme ABIBridgeSwiftUI \
                 -destination "generic/platform=$task_platform" \
                 -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-                WATCHOS_DEPLOYMENT_TARGET=11.4 CODE_SIGNING_ALLOWED=NO ENABLE_CODE_COVERAGE=NO; then
+                WATCHOS_DEPLOYMENT_TARGET=27.0 CODE_SIGNING_ALLOWED=NO ENABLE_CODE_COVERAGE=NO; then
                 task_status=1
               fi
             fi

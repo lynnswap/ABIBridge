@@ -49,7 +49,6 @@ const void *ABISignSwiftClosureFunction(ABIUnmanagedFunction function, uint16_t 
 namespace {
 using abibridge::TypeStorage;
 
-// Fixed-width fields keep the assembly offsets identical on arm64_32.
 struct CallFrame {
     uint64_t integers[8]{};
     uint64_t floating[8]{};
@@ -143,8 +142,7 @@ Layout lower(TypeStorage &type) {
         }
         result.components.push_back(field);
     }
-    // Supported scalars occupy one hardware register, including Int64 on
-    // arm64_32. Pointer width controls coalescing, not register capacity.
+    // Each supported scalar occupies one hardware register.
     result.indirect = result.components.size() > 4;
     return result;
 }
@@ -778,7 +776,7 @@ struct alignas(16) SwiftAsyncBridgeContext {
     SwiftAsyncHeader *callee;
     SwiftExecutorRef executor;
 };
-static_assert(sizeof(SwiftAsyncBridgeContext) == (sizeof(void *) == 8 ? 48 : 32));
+static_assert(sizeof(SwiftAsyncBridgeContext) == 48);
 
 struct SwiftAsyncTransfer {
     CallFrame values;
@@ -1335,7 +1333,7 @@ struct alignas(16) SwiftAsyncCallbackContext {
     SwiftAsyncHeader *body;
     SwiftExecutorRef executor;
 };
-static_assert(sizeof(SwiftAsyncCallbackContext) == (sizeof(void *) == 8 ? 48 : 32));
+static_assert(sizeof(SwiftAsyncCallbackContext) == 48);
 extern "C" __attribute__((swiftasynccall))
 void ABISwiftAsyncCallbackBodyResume(swift::AsyncContext * __attribute__((swift_async_context)));
 extern "C" void ABISwiftAsyncCallbackFinish(void);

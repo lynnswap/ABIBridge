@@ -13,8 +13,8 @@ from pathlib import Path
 import re
 import subprocess
 
-# Parameter types of each fixture and of its callback, per target.
-WIDE = {
+# Parameter types of each fixture and of its callback.
+EXPECTED = {
     "incrementedOptionalUInt32": "i64",
     "negatedOptionalInt64": "i64, i8",
     "doubledOptional": "i64, i8",
@@ -22,18 +22,9 @@ WIDE = {
     "advancedOptionalPointer": "i64",
     "describeOptionalScalars": "i64, i64, i8, i64, i8, i8, i64",
 }
-NARROW = {
-    "incrementedOptionalUInt32": "i32, i8",
-    "negatedOptionalInt64": "i32, i32, i8",
-    "doubledOptional": "i32, i32, i8",
-    "invertedOptional": "i8",
-    "advancedOptionalPointer": "i32",
-    "describeOptionalScalars": "i32, i8, i32, i32, i8, i32, i32, i8, i8, i32",
-}
 TARGETS = [
-    ("arm64-apple-macos15.4", "macosx", WIDE),
-    ("arm64e-apple-ios18.4", "iphoneos", WIDE),
-    ("arm64_32-apple-watchos11.4", "watchos", NARROW),
+    ("arm64-apple-macos15.4", "macosx"),
+    ("arm64e-apple-ios18.4", "iphoneos"),
 ]
 # Fixtures that call a closure parameter: the fixture whose parameters the
 # closure's match, and the discriminator with which arm64e authenticates it.
@@ -77,7 +68,7 @@ def main():
     fixtures = sorted(str(path) for path in (root / "Tests/ManagedSwiftFixtures").glob("*.swift"))
     output.mkdir(parents=True, exist_ok=True)
     reports = []
-    for target, sdk_name, expected in TARGETS:
+    for target, sdk_name in TARGETS:
         sdk = run("xcrun", "--sdk", sdk_name, "--show-sdk-path").strip()
         ir_path = output / f"{target}.ll"
         run("xcrun", "swiftc", "-swift-version", "6", "-enable-experimental-feature", "Lifetimes",
@@ -85,14 +76,14 @@ def main():
             "-enable-library-evolution", "-module-name", "ManagedSwiftFixtures", "-emit-ir",
             *fixtures, "-o", str(ir_path))
         ir = ir_path.read_text()
-        lowered = {name: parameters(ir, name) for name in expected}
-        for name, types in expected.items():
+        lowered = {name: parameters(ir, name) for name in EXPECTED}
+        for name, types in EXPECTED.items():
             if lowered[name] != types:
                 raise RuntimeError(f"{target}: re-evaluate {name}: ({lowered[name]}), not ({types})")
         calls = {}
         for name, (fixture, discriminator) in CALLBACKS.items():
             call, passed = callback(ir, name)
-            if passed != expected[fixture]:
+            if passed != EXPECTED[fixture]:
                 raise RuntimeError(f"{target}: re-evaluate the callback in {name}: {call}")
             if target.startswith("arm64e") and f'"ptrauth"(i32 0, i64 {discriminator})' not in call:
                 raise RuntimeError(f"{target}: re-evaluate the discriminator in {name}: {call}")
