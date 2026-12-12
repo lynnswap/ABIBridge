@@ -73,7 +73,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      macos_only: ${{ steps.coverage.outputs.macos_only }}
+      devices: ${{ steps.coverage.outputs.devices }}
+      simulator: ${{ steps.coverage.outputs.simulator }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -220,7 +221,7 @@ jobs:
   platform-builds:
     name: Apple device SDK builds (${{ matrix.platforms }}, Xcode 27)
     needs: [prior-validation, release-tests]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' && needs.release-tests.outputs.macos_only != 'true' }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' && needs.release-tests.outputs.devices != 'false' }}
     runs-on: xcode-27
     timeout-minutes: 40
     env:
@@ -278,7 +279,7 @@ jobs:
   simulator-tests:
     name: iOS Simulator (Xcode 27)
     needs: [prior-validation, release-tests]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' && needs.release-tests.outputs.macos_only != 'true' }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' && needs.release-tests.outputs.simulator != 'false' }}
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
@@ -325,9 +326,10 @@ jobs:
           needs.prior-validation.result == 'success' && needs.release-tests.result == 'success' &&
           needs.runtime-tests.result == 'success' && needs.consumer-tests.result == 'success' &&
           needs.public-api-tests.result == 'success' &&
-          ((needs.platform-builds.result == 'success' && needs.simulator-tests.result == 'success') ||
-           (needs.release-tests.outputs.macos_only == 'true' &&
-            needs.platform-builds.result == 'skipped' && needs.simulator-tests.result == 'skipped')) }}
+          (needs.platform-builds.result == 'success' ||
+           (needs.release-tests.outputs.devices == 'false' && needs.platform-builds.result == 'skipped')) &&
+          (needs.simulator-tests.result == 'success' ||
+           (needs.release-tests.outputs.simulator == 'false' && needs.simulator-tests.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

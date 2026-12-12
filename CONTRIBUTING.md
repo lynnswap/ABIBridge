@@ -159,18 +159,23 @@ Older `actionlint` versions do not recognize GitHub's [official `xcode-27` runne
 
 ## What CI runs
 
-[CI](.github/workflows/ci.yml) runs three macOS jobs for every pull request. It adds two device SDK builds and one iOS Simulator job when the change can affect other platforms. All six jobs run on `xcode-27`.
+[CI](.github/workflows/ci.yml) runs three macOS jobs for every pull request. It adds device SDK builds and iOS Simulator tests according to the targets each job covers. All six jobs run on `xcode-27`.
 
 | Job | Coverage | Checks |
 | --- | --- | --- |
 | Runtime and compiler codegen | Every PR | macOS Core and Runtime tests and compiler probes for arm64 and arm64e |
 | Consumers | Every PR | Focused external consumers and the SwiftUI consumer |
 | Public API | Every PR | Manifest and whitespace checks and the public API suite in four processes |
-| iOS and tvOS SDKs | Full | Both products for iOS and tvOS and a Release build of the arm64 validation app for iOS |
-| visionOS and watchOS SDKs | Full | Both products for visionOS and watchOS |
-| iOS Simulator | Full | Core and Runtime tests |
+| iOS and tvOS SDKs | Device builds | Both products for iOS and tvOS and a Release build of the arm64 validation app for iOS |
+| visionOS and watchOS SDKs | Device builds | Both products for visionOS and watchOS |
+| iOS Simulator | Simulator tests | Core and Runtime tests |
 
-The Linux automation job compares the proposed merge with the PR base. [The selection script](scripts/ci_platforms.py) limits the three-job run to documentation, selected Swift API and lookup files, and host-side tests and tools. Changes to ABI handling, assembly, platform conditions, shared fixtures, package configuration or the workflow itself trigger all six jobs. Unclassified paths and unavailable comparisons also get full coverage.
+The Linux automation job compares the proposed merge with the PR base. [The selection script](scripts/ci_platforms.py) combines the following rules for all changed paths, including both sides of a rename.
+
+- Documentation and host-only tests or tools need only the three macOS jobs.
+- Swift sources in the public ABIBridge and ABIBridgeSwiftUI targets add both device build jobs. The Simulator scheme does not link those targets.
+- Swift tests in ABIBridgeCoreTests and ABIBridgeRuntimeTests add the Simulator job.
+- Core, Runtime, Objective-C++, shared fixtures, package configuration, workflow changes and unclassified paths need all six jobs. A failed comparison also selects all six.
 
 Manual CI runs and release validation always run all six jobs. A push to `main` reuses a successful PR run for the same merge tree and head commit. Without that record, it runs all six jobs.
 

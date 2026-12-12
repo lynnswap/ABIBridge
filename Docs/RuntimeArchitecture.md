@@ -48,7 +48,7 @@ Swift callers receive `ABIResolutionError` directly. The C interface uses the sa
 
 | Target or fixture | Contract | Routine CI |
 | --- | --- | --- |
-| `ABIBridgeCoreTests` | Pointer mutation, partial memory reads, native resolution outcomes, Objective-C dispatch and object ownership | macOS on every PR and iOS Simulator in full CI |
+| `ABIBridgeCoreTests` | Pointer mutation, partial memory reads, native resolution outcomes, Objective-C dispatch and object ownership | macOS on every PR and iOS Simulator for changes to the tested targets and their dependencies |
 | `ABIBridgeRuntimeTests` | Image/symbol interpretation, metadata, physical call plans, callback allocation and ownership | Same jobs as `ABIBridgeCoreTests` |
 | `ABIBridgeTests` | Public API combinations, formal binding and selection, value conversion, errors, and handle lifetimes | macOS with Xcode 27 |
 | `ConformanceMatrixTests` in `ABIBridgeTests` | Results of declaration and value kinds against compiled callers, per provider build variant; unsupported cells are recorded known issues | Three variants; all six locally |
