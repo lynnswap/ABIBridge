@@ -10,7 +10,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "ABIBridge", path: "../.."),
-        .package(url: "https://github.com/p-x9/MachOKit.git", exact: "0.56.2"),
+        .package(url: "https://github.com/p-x9/MachOKit.git", exact: "0.57.0"),
     ],
     targets: [
         .target(

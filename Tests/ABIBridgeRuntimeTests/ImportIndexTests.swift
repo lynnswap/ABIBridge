@@ -3,6 +3,7 @@ import ABIBridgeTestSupport
 @testable import ABIBridgeRuntime
 import Darwin
 import Foundation
+import MachOKit
 import Testing
 
 @Suite(.serialized)
@@ -272,6 +273,63 @@ struct ImportIndexTests {
                 UnsafePointer<UnsafeRawPointer>(bitPattern: UInt(reference.address))
             )
             #expect(slot.pointee == UnsafeRawPointer(target))
+        }
+    }
+
+    @Test func multiStartPageRequiresEachChainExactlyOnce() throws {
+        let fixture = try FixtureLibrary(
+            cxxSource: """
+                #include <unistd.h>
+                struct Refs { void *first; void *second; char space[49152]; void *last; };
+                __attribute__((section("__Extra,__refs"))) Refs refs = {
+                    reinterpret_cast<void *>(&getpid), nullptr, {}, reinterpret_cast<void *>(&getppid)
+                };
+                extern "C" int ABIImportCall() { return getpid(); }
+                """,
+            linkArguments: ["-Wl,-fixup_chains"]
+        )
+        defer { fixture.cleanup() }
+        let resolver = RuntimeSymbolResolver()
+        let image = try #require(resolver.images(matching: .path(fixture.libraryURL)).first)
+        let file = try MachOFile(url: fixture.libraryURL)
+        let command = try #require(file.loadCommands.info(of: LoadCommand.dyldChainedFixups))
+        let fixups = try #require(file.dyldChainedFixups)
+        let segments = Array(file.segments)
+        let extra = try #require(segments.firstIndex { $0.segmentName == "__Extra" })
+        let segment = try #require(
+            fixups.startsInSegments(of: fixups.startsInImage).first {
+                $0.segmentIndex == extra
+            }
+        )
+        try #require(segment.page_count >= 4)
+        let first = try #require(fixups.pages(of: segment).first).offset
+        let slot = Int(segments[extra].fileOffset) + Int(first)
+        let start = Int(command.dataoff) + segment.offset + segment.layoutOffset(of: \.page_start)
+        var bytes = try Data(contentsOf: fixture.libraryURL)
+        // Reuse the trailing page entries as overflow entries. The loaded image
+        // stays untouched while the file describes two chains on the first
+        // page and an ordinary chain on the second.
+        for offset in [8, Int(segment.page_size)] {
+            bytes.replaceSubrange(
+                (slot + offset)..<(slot + offset + 8),
+                with: bytes[slot..<(slot + 8)]
+            )
+        }
+        func lookup(index: UInt16, second: UInt16) throws -> [UInt64] {
+            let entries: [UInt16] = [2, 0x8000 | index, first, first, 0x8000 | second]
+            entries.withUnsafeBytes { bytes.replaceSubrange((start - 2)..<(start + 8), with: $0) }
+            try bytes.write(to: fixture.libraryURL, options: .atomic)
+            resolver.removeCachedResults()
+            return try resolver.importIndex(for: image).matches(.init(name: "getpid", language: .c))
+                .map(\.address)
+        }
+        let addresses = try lookup(index: 2, second: first + 8)
+        #expect(Set(addresses).count == 4)
+        for (index, second): (UInt16, UInt16) in [(1, first + 8), (2, first), (2, first + 4)] {
+            do {
+                _ = try lookup(index: index, second: second)
+                Issue.record("An incomplete or overlapping chained import table must fail lookup")
+            } catch RuntimeResolutionError.metadataUnavailable {}
         }
     }
 

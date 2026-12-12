@@ -6,6 +6,7 @@ import Darwin
 package struct OriginalImageMetadata {
     package let image: RuntimeImage
     package let file: MachOFile
+    let preferredLoadAddress: UInt64
 
     package init(image: RuntimeImage) throws {
         self.image = image
@@ -27,20 +28,24 @@ package struct OriginalImageMetadata {
             let file = files.first(where: { file in
                 file.header.layout.cputype == macho.header.layout.cputype
                     && file.header.layout.cpusubtype == macho.header.layout.cpusubtype
-                    && file.loadCommands.contains {
-                        if case .uuid(let command) = $0 { command.uuid == uuid } else { false }
-                    }
+                    && file.loadCommands.info(of: LoadCommand.uuid)?.uuid == uuid
             })
         else {
             throw RuntimeResolutionError.metadataUnavailable(
                 "Original file does not match the loaded image: \(image.path)"
             )
         }
+        guard let preferred = file.preferredLoadAddress else {
+            throw RuntimeResolutionError.metadataUnavailable(
+                "No preferred load address for \(image.path)"
+            )
+        }
         self.file = file
+        preferredLoadAddress = preferred
     }
 
     package struct Pointer {
-        package let pointer: DyldChainedFixupPointer
+        package let info: DyldChainedFixupPointerInfo
         package let address: UInt64
         package let width: Int
     }
@@ -50,10 +55,7 @@ package struct OriginalImageMetadata {
         let header = try Self.read(mach_header.self, from: handle, at: file.headerStartOffset)
         guard header.cputype == file.header.layout.cputype,
             header.cpusubtype == file.header.layout.cpusubtype,
-            let uuid = file.loadCommands.compactMap({ command -> UUIDCommand? in
-                if case .uuid(let value) = command { return value }
-                return nil
-            }).first
+            let uuid = file.loadCommands.info(of: LoadCommand.uuid)
         else { throw unavailable("original pointer bytes have no matching architecture or UUID") }
         let command = try Self.read(
             uuid_command.self,
@@ -71,18 +73,27 @@ package struct OriginalImageMetadata {
         from handle: FileHandle,
         at offset: Int
     ) throws -> Value {
-        var data = Data(count: MemoryLayout<Value>.size)
-        let count = data.withUnsafeMutableBytes {
-            pread(handle.fileDescriptor, $0.baseAddress, $0.count, off_t(offset))
+        let data = try readBytes(from: handle, at: off_t(offset), count: MemoryLayout<Value>.size)
+        return data.withUnsafeBytes { $0.loadUnaligned(as: Value.self) }
+    }
+
+    private static func readBytes(
+        from handle: FileHandle,
+        at offset: off_t,
+        count: Int
+    ) throws -> Data {
+        var data = Data(count: count)
+        let read = data.withUnsafeMutableBytes {
+            pread(handle.fileDescriptor, $0.baseAddress, $0.count, offset)
         }
-        guard count == data.count else {
+        guard read == count else {
             let reason =
-                count < 0
+                read < 0
                 ? NSError(domain: NSPOSIXErrorDomain, code: Int(errno)).localizedDescription
                 : "truncated original pointer bytes"
             throw RuntimeResolutionError.metadataUnavailable(reason)
         }
-        return data.withUnsafeBytes { $0.loadUnaligned(as: Value.self) }
+        return data
     }
 
     package func chainedPointers() throws -> [Pointer] {
@@ -91,14 +102,11 @@ package struct OriginalImageMetadata {
                 "Original chained fixups are unavailable: \(image.path)"
             )
         }
-        let segments = file.segments.map {
-            (
-                address: UInt64($0.virtualMemoryAddress), size: UInt64($0.virtualMemorySize),
-                file: UInt64($0.fileOffset)
-            )
-        }
+        let segments = Array(file.segments)
         var result: [Pointer] = []
-        for segment in fixups.startsInSegments(of: starts) where segment.offset != starts.offset {
+        let chains = fixups.startsInSegments(of: starts)
+        guard chains.count == starts.seg_count else { throw unavailable("missing chain segments") }
+        for segment in chains where segment.offset != starts.offset {
             guard let format = segment.pointerFormat else {
                 throw unavailable("unknown chained pointer format")
             }
@@ -110,63 +118,174 @@ package struct OriginalImageMetadata {
                 width = 8
             default: throw unavailable("unsupported chained pointer format \(format)")
             }
-            guard segments.indices.contains(segment.segmentIndex) else {
-                throw unavailable("chain segment is out of range")
+            guard segments.indices.contains(segment.segmentIndex),
+                let range = segments[segment.segmentIndex].virtualMemoryRange,
+                range.lowerBound >= preferredLoadAddress,
+                range.lowerBound - preferredLoadAddress == segment.segment_offset
+            else { throw unavailable("invalid chain segment offset") }
+
+            // MachOKit can omit unreadable starts or end a walk at a truncated
+            // pointer. Publishing the remaining imports would select only some slots.
+            let pages = fixups.pages(of: segment)
+            guard pages.count == segment.page_count else {
+                throw unavailable("missing chain pages")
             }
-            let extent = segments[segment.segmentIndex]
-            // MachOKit 0.53 walks segment_offset as a file offset; zero-fill
-            // makes that differ from the VM offset encoded in the command.
-            var fileSegment = segment
-            fileSegment.layout.segment_offset = extent.file
-            guard !fixups.pages(of: segment).contains(where: { !$0.isNone && $0.isMulti }) else {
-                throw unavailable(
-                    "the file walker cannot decode multi-start chain overflow entries"
-                )
-            }
-            for pointer in fixups.pointers(of: fileSegment, in: file) {
-                guard pointer.offset >= 0, UInt64(pointer.offset) >= extent.file else {
-                    throw unavailable("invalid chain offset")
-                }
-                let offset = UInt64(pointer.offset) - extent.file
-                guard offset <= extent.size, UInt64(width) <= extent.size - offset else {
-                    throw unavailable("fixup exceeds its segment")
-                }
-                let unslid = extent.address.addingReportingOverflow(offset)
-                guard !unslid.overflow else { throw unavailable("fixup address overflow") }
-                let slid = Int64(bitPattern: unslid.partialValue).addingReportingOverflow(
-                    image.identity.slide
-                )
-                guard !slid.overflow else { throw unavailable("fixup slide overflow") }
-                result.append(
-                    Pointer(
-                        pointer: pointer,
-                        address: UInt64(bitPattern: slid.partialValue),
-                        width: width
+            // The bulk walker expands overlapping chains before we can reject
+            // them. Read such segments page by page and decode each slot once.
+            let handle = pages.contains { !$0.isNone && $0.isMulti } ? try openReadHandle() : nil
+            defer { try? handle?.close() }
+            var pointers =
+                handle == nil ? fixups.pointers(of: segment, in: file).makeIterator() : nil
+            for page in pages where !page.isNone {
+                let pageStart = UInt64(page.index) * UInt64(segment.page_size)
+                let bytes = try handle.map {
+                    try readPage(
+                        from: $0,
+                        range: segments[segment.segmentIndex].fileRange,
+                        offset: pageStart,
+                        size: Int(segment.page_size)
                     )
-                )
+                }
+                var occupied = IndexSet()
+                let starts = try chainStarts(for: page, in: segment, width: width)
+                for start in starts {
+                    var offset = Int(start)
+                    while true {
+                        let slot = offset..<(offset + width)
+                        guard slot.upperBound <= segment.page_size else {
+                            throw unavailable("fixup exceeds its page")
+                        }
+                        if page.isMulti {
+                            guard !occupied.intersects(integersIn: slot) else {
+                                throw unavailable("overlapping fixup chains")
+                            }
+                            occupied.insert(integersIn: slot)
+                        }
+                        let (unslid, overflow) = range.lowerBound.addingReportingOverflow(
+                            pageStart + UInt64(offset)
+                        )
+                        guard !overflow, range.contains(unslid),
+                            UInt64(width) <= range.upperBound - unslid
+                        else { throw unavailable("fixup exceeds its segment") }
+                        let info: DyldChainedFixupPointerInfo
+                        if let bytes {
+                            info = try decode(bytes, at: slot, format: format)
+                        } else {
+                            guard let pointer = pointers?.next(),
+                                pointer.offset == unslid - preferredLoadAddress
+                            else { throw unavailable("missing chained pointer") }
+                            info = pointer.fixupInfo
+                        }
+                        guard let address = SymbolIndex.slid(unslid, by: image.identity.slide)
+                        else { throw unavailable("fixup slide overflow") }
+                        result.append(Pointer(info: info, address: address, width: width))
+                        let advance = info.nextOffset
+                        if advance == 0 { break }
+                        guard advance >= width else { throw unavailable("overlapping fixup slots") }
+                        offset += advance
+                    }
+                }
             }
         }
         return result
     }
 
+    private func readPage(
+        from handle: FileHandle,
+        range: Range<UInt64>?,
+        offset: UInt64,
+        size: Int
+    ) throws -> Data {
+        guard let range, offset < range.upperBound - range.lowerBound,
+            let start = Int64(exactly: range.lowerBound + offset),
+            start <= Int64.max - Int64(file.headerStartOffset)
+        else { throw unavailable("chain page is not file-backed") }
+        let count = Int(min(UInt64(size), range.upperBound - range.lowerBound - offset))
+        return try Self.readBytes(
+            from: handle,
+            at: Int64(file.headerStartOffset) + start,
+            count: count
+        )
+    }
+
+    private func decode(
+        _ bytes: Data,
+        at slot: Range<Int>,
+        format: DyldChainedFixupPointerFormat
+    ) throws -> DyldChainedFixupPointerInfo {
+        guard slot.upperBound <= bytes.count else { throw unavailable("truncated chained pointer") }
+        let info = bytes.withUnsafeBytes { buffer in
+            let field = UnsafeRawBufferPointer(rebasing: buffer[slot])
+            return slot.count == 8
+                ? DyldChainedFixupPointerInfo(
+                    rawValue: field.loadUnaligned(as: UInt64.self),
+                    pointerFormat: format
+                )
+                : DyldChainedFixupPointerInfo(
+                    rawValue: field.loadUnaligned(as: UInt32.self),
+                    pointerFormat: format
+                )
+        }
+        guard let info else { throw unavailable("invalid chained pointer format") }
+        return info
+    }
+
+    private func chainStarts(
+        for page: DyldChainedPage,
+        in segment: DyldChainedStartsInSegment,
+        width: Int
+    ) throws -> [UInt16] {
+        guard page.isMulti else { return [page.offset] }
+        // The overflow index counts from the first page_start entry. A page
+        // cannot contain more independent starts than nonoverlapping slots.
+        let flag = UInt16(0x8000)
+        let index = Int(page.offset & ~flag)
+        let start = segment.layoutOffset(of: \.page_start) + index * 2
+        guard index >= segment.page_count, let size = Int(exactly: segment.size), start < size,
+            let command = file.loadCommands.info(of: LoadCommand.dyldChainedFixups),
+            let base = Int(exactly: command.dataoff), base <= Int.max - start,
+            segment.offset <= Int.max - base - start,
+            let entries = file._readLinkEditData(
+                offset: base + segment.offset + start,
+                length: min(size - start, Int(segment.page_size) / width * 2)
+            )
+        else { throw unavailable("invalid chain overflow index") }
+        var starts: [UInt16] = []
+        for position in stride(from: 0, to: entries.count - 1, by: 2) {
+            let entry = entries.withUnsafeBytes {
+                $0.loadUnaligned(fromByteOffset: position, as: UInt16.self)
+            }
+            starts.append(entry & ~flag)
+            if entry & flag != 0 { return starts }
+        }
+        throw unavailable("incomplete chain starts")
+    }
+
+    func unslidTarget(
+        of rebase: any DyldChainedPointerContentRebase,
+        format: DyldChainedFixupPointerFormat
+    ) throws -> UInt64 {
+        if !rebase.isAuth,
+            format == ._32 || format == ._64 || format == .arm64e || format == .arm64e_firmware
+        {
+            return rebase.unpackedTarget
+        }
+        let (target, overflow) = preferredLoadAddress.addingReportingOverflow(rebase.unpackedTarget)
+        guard !overflow else { throw unavailable("original target overflow") }
+        return target
+    }
+
     /// An original local pointer target, independent of mutable loaded slots.
     package func pointerTargets() throws -> [UInt64: UInt64] {
-        guard let preferred = file.preferredLoadAddress else {
-            throw unavailable("preferred load address is unavailable")
-        }
         var targets: [UInt64: UInt64] = [:]
         for entry in try chainedPointers() {
-            guard let rebase = entry.pointer.fixupInfo.rebase else { continue }
-            let format = entry.pointer.fixupInfo.pointerFormat
-            let absolute = !rebase.isAuth
-                && (format == ._32 || format == ._64 || format == .arm64e || format == .arm64e_firmware)
-            let target = absolute
-                ? (rebase.unpackedTarget, false)
-                : preferred.addingReportingOverflow(rebase.unpackedTarget)
-            guard !target.1 else { throw unavailable("original target overflow") }
-            let slid = Int64(bitPattern: target.0).addingReportingOverflow(image.identity.slide)
-            guard !slid.overflow else { throw unavailable("original target slide overflow") }
-            targets[entry.address] = UInt64(bitPattern: slid.partialValue)
+            let info = entry.info
+            guard let rebase = info.rebase else { continue }
+            let target = try unslidTarget(of: rebase, format: info.pointerFormat)
+            guard let address = SymbolIndex.slid(target, by: image.identity.slide) else {
+                throw unavailable("original target slide overflow")
+            }
+            targets[entry.address] = address
         }
         return targets
     }
@@ -176,10 +295,12 @@ package struct OriginalImageMetadata {
         let unslid = Int64(bitPattern: address).subtractingReportingOverflow(image.identity.slide)
         guard !unslid.overflow else { throw unavailable("original relative address overflow") }
         let location = UInt64(bitPattern: unslid.partialValue)
-        guard let segment = file.segments.first(where: {
-            location >= UInt64($0.virtualMemoryAddress)
-                && location - UInt64($0.virtualMemoryAddress) < UInt64($0.fileSize)
-        }) else { throw unavailable("relative field is not file-backed") }
+        guard
+            let segment = file.segments.first(where: {
+                location >= UInt64($0.virtualMemoryAddress)
+                    && location - UInt64($0.virtualMemoryAddress) < UInt64($0.fileSize)
+            })
+        else { throw unavailable("relative field is not file-backed") }
         let offset = location - UInt64(segment.virtualMemoryAddress)
         guard UInt64(segment.fileSize) - offset >= 4 else {
             throw unavailable("relative field exceeds its file-backed range")

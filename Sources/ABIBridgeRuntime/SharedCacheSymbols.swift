@@ -13,19 +13,10 @@ package final class SharedCacheSymbols {
         // objects per image so the index retains only the addresses used by capture.
         while autoreleasepool(invoking: {
             guard let file = files.next() else { return false }
-            var uuid: UUID?
-            var address: UInt64?
-            for command in file.loadCommands {
-                switch command {
-                case .uuid(let identifier): uuid = identifier.uuid
-                case .segment64(let segment) where segment.segmentName == "__TEXT":
-                    address = UInt64(exactly: segment.virtualMemoryAddress)
-                default: continue
-                }
-                if let uuid, let address {
-                    if addresses[uuid] == nil { addresses[uuid] = address }
-                    break
-                }
+            if let uuid = file.loadCommands.info(of: LoadCommand.uuid)?.uuid,
+                addresses[uuid] == nil, let address = file.preferredLoadAddress
+            {
+                addresses[uuid] = address
             }
             return true
         }) {}
@@ -126,11 +117,11 @@ package final class SharedCacheSymbols {
                         withExtendedLifetime(cache) {
                             for index in range {
                                 let symbol = symbols.symbols.advanced(by: index).pointee
-                                let name = symbols.stringBase.advanced(
-                                    by: numericCast(symbol.n_un.n_strx)
-                                )
-                                let address = symbols.addressStart + numericCast(symbol.n_value)
-                                if address >= 0 { record(name, UInt64(address)) }
+                                guard case .sect(let address) = Nlist64(layout: symbol).value else {
+                                    continue
+                                }
+                                let name = symbols.stringBase.advanced(by: Int(symbol.n_un.n_strx))
+                                record(name, address)
                             }
                         }
                     }
@@ -159,8 +150,8 @@ package final class SharedCacheSymbols {
                         withExtendedLifetime(cache) {
                             for index in range {
                                 let symbol = symbols[index]
-                                if symbol.offset >= 0 {
-                                    symbol.name.withCString { record($0, UInt64(symbol.offset)) }
+                                if case .sect(let address) = symbol.value {
+                                    symbol.name.withCString { record($0, address) }
                                 }
                             }
                         }
@@ -247,8 +238,8 @@ package final class SharedCacheSymbols {
                 readers.append { record in
                     for index in range {
                         let symbol = file.symbols[index]
-                        if symbol.offset >= 0 {
-                            symbol.name.withCString { record($0, UInt64(symbol.offset)) }
+                        if case .sect(let address) = symbol.value {
+                            symbol.name.withCString { record($0, address) }
                         }
                     }
                 }
@@ -322,11 +313,12 @@ package final class SharedCacheSymbols {
                         fromByteOffset: symbolStart + index * MemoryLayout<nlist_64>.stride,
                         as: nlist_64.self
                     )
-                    guard let offset = Int(exactly: entry.n_un.n_strx), offset < strings.count
+                    guard case .sect(let address) = Nlist64(layout: entry).value,
+                        let offset = Int(exactly: entry.n_un.n_strx), offset < strings.count
                     else { continue }
                     let name = bytes.baseAddress!.advanced(by: strings.lowerBound + offset)
                     guard memchr(name, 0, strings.count - offset) != nil else { continue }
-                    record(name.assumingMemoryBound(to: CChar.self), entry.n_value)
+                    record(name.assumingMemoryBound(to: CChar.self), address)
                 }
             }
         }

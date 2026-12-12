@@ -200,8 +200,8 @@ package enum ImageMetadataReader {
         return (is64Bit, architecture, sections, addresses)
     }
 
-    // MachOKit's sequence does not stop at the zero terminator or bound each
-    // ULEB128 read. Decode owned bytes so malformed metadata remains an error.
+    // MachOKit's sequence returns nil for both malformed input and end of data.
+    // Require a zero terminator and keep each delta at full width on arm64_32.
     private static func decodeFunctionStarts(
         _ bytes: [UInt8],
         textAddress: UInt64?,
