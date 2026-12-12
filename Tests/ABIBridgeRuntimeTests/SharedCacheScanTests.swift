@@ -132,6 +132,48 @@ struct SharedCacheScanTests {
         }
     }
 
+    @Test func differentSwiftModulesAndCXXOwnersShareOneReaderUntilCleared() throws {
+        let fixture = try FixtureLibrary()
+        defer { fixture.cleanup() }
+        let address = try fixture.address(kind: 0)
+        let names: [(NativeDeclaration, String)] = [
+            (.init(name: "First.echo() -> ()", language: .swift), "_$s5First4echoyyF"),
+            (.init(name: "Second.echo() -> ()", language: .swift), "_$s6Second4echoyyF"),
+            (.init(name: "First::Counter::one()", language: .cxx), "__ZN5First7Counter3oneEv"),
+            (.init(name: "First::Different::one()", language: .cxx), "__ZN5First9Different3oneEv"),
+        ]
+        let resolver = RuntimeSymbolResolver(capturingSharedCacheSymbols: { image, _, source in
+            guard source == .loaded else { return nil }
+            return SharedCacheSymbols.CapturedSymbols(
+                slide: 0,
+                readers: [
+                    { record in
+                        for (_, name) in names { name.withCString { record($0, UInt64(address)) } }
+                    }
+                ],
+                imageIdentity: image.identity
+            )
+        })
+        weak var reader: AnyObject?
+        try resolver.withCachedLookups {
+            for (declaration, name) in names {
+                let symbol = try resolver.resolve(
+                    declaration,
+                    in: .path(fixture.libraryURL),
+                    loading: .loadedOnly
+                )
+                #expect(symbol.source == .sharedCache)
+                #expect(symbol.linkageName == name)
+                if declaration == names[0].0 {
+                    reader = try #require(resolver.cachedSharedCacheReader)
+                }
+                #expect(reader === resolver.cachedSharedCacheReader)
+            }
+        }
+        resolver.removeCachedResults()
+        #expect(reader == nil)
+    }
+
     @Test func missingAliasesReuseCompletedSearchesOutsideBatch() throws {
         let fixture = try FixtureLibrary()
         defer { fixture.cleanup() }
@@ -592,7 +634,10 @@ struct SharedCacheScanTests {
         }
         defer { gate.release.signal(); old.waitForCleanup() }
         try gate.waitUntilEntered(until: deadline)
+        weak var oldReader = resolver.cachedSharedCacheReader
+        #expect(oldReader != nil)
         resolver.removeCachedResults()
+        #expect(resolver.cachedSharedCacheReader == nil)
         let current = SharedCacheScanWorker("Lookup after cache clear") {
             try resolver.resolve(declaration, in: selector, loading: .loadedOnly)
         }
@@ -601,6 +646,7 @@ struct SharedCacheScanTests {
         #expect(gate.readCount == 2)
         gate.release.signal()
         #expect(try old.value(until: deadline).address == UInt64(oldAddress))
+        #expect(oldReader == nil)
         #expect(
             try resolver.resolve(declaration, in: selector, loading: .loadedOnly).address
                 == UInt64(currentAddress)
@@ -614,11 +660,16 @@ struct SharedCacheScanTests {
         let address = try fixture.address(kind: 0)
         let holder = Mutex<RuntimeSymbolResolver?>(nil)
         let reentered = Mutex<Result<ResolvedSymbol, any Error>?>(nil)
+        let selector = ImageSelector.path(fixture.libraryURL)
+        let nested = NativeDeclaration(name: "ABIBridgeNestedScanValue", language: .c)
         let resolver = RuntimeSymbolResolver(capturingSharedCacheSymbols: { _, requested, source in
             guard source == .loaded else { return nil }
+            if requested == nested {
+                return capturedSources(named: nested.name, at: address)
+            }
             let resolver = holder.withLock { $0! }
             let result = Result {
-                try resolver.resolve(NativeDeclaration(name: "getpid", language: .c))
+                try resolver.resolve(nested, in: selector, loading: .loadedOnly)
             }
             reentered.withLock { $0 = result }
             resolver.removeCachedResults()
@@ -626,7 +677,6 @@ struct SharedCacheScanTests {
         })
         holder.withLock { $0 = resolver }
         defer { holder.withLock { $0 = nil } }
-        let selector = ImageSelector.path(fixture.libraryURL)
         let deadline = DispatchTime.now() + 30
         let lookup = SharedCacheScanWorker("Reentrant lookup") {
             try resolver.resolve(
@@ -638,7 +688,7 @@ struct SharedCacheScanTests {
         defer { lookup.waitForCleanup() }
         #expect(try lookup.value(until: deadline).address == UInt64(address))
         let result = try #require(reentered.withLock { $0 })
-        #expect(try result.get().declaration.name == "getpid")
+        #expect(try result.get().declaration == nested)
         resolver.removeCachedResults()
     }
 }
