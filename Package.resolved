@@ -1,13 +1,13 @@
 {
-  "originHash" : "a62e04471fb267e2e89839ab8f2048449de1fce3f3decc3f70398b441d330f69",
+  "originHash" : "694acc2e7c1c6ed2e1115afec5e98d29e22a032783e4e309591ce9e696e30529",
   "pins" : [
     {
       "identity" : "machokit",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/p-x9/MachOKit.git",
       "state" : {
-        "revision" : "7513ef032ce3c99bedfcfa3a4a35f985dc80a154",
-        "version" : "0.56.2"
+        "revision" : "36ac4c9687abf01cab350b2ac0de3bd95c5f85da",
+        "version" : "0.57.0"
       }
     },
     {

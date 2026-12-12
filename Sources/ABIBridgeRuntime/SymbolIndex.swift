@@ -863,6 +863,11 @@ final class SymbolTables {
         return IndexedSymbol(name: name, address: base + UInt64(offset), source: .image)
     }
 
+    private func sectionSymbol(name: UnsafePointer<CChar>, value: UInt64) -> IndexedSymbol? {
+        guard let address = SymbolIndex.slid(value, by: identity.slide) else { return nil }
+        return IndexedSymbol(name: String(cString: name), address: address, source: .image)
+    }
+
     private func tableSymbols(matching predicate: (UnsafePointer<CChar>) -> Bool) -> [IndexedSymbol]
     {
         if let table = macho.symbols64 {
@@ -871,13 +876,10 @@ final class SymbolTables {
             while index < table.numberOfSymbols {
                 let entry = table.symbols[index]
                 index += 1
-                guard Int32(entry.n_type) & N_TYPE == N_SECT else { continue }
+                guard case .sect = Nlist64(layout: entry).value else { continue }
                 let name = table.stringBase.advanced(by: Int(entry.n_un.n_strx))
                 guard predicate(name) else { continue }
-                if let symbol = imageSymbol(
-                    name: String(cString: name),
-                    offset: table.addressStart + Int(entry.n_value)
-                ) {
+                if let symbol = sectionSymbol(name: name, value: entry.n_value) {
                     result.append(symbol)
                 }
             }
@@ -885,8 +887,10 @@ final class SymbolTables {
         }
         func collect(_ symbols: some Sequence<MachOImage.Symbol>) -> [IndexedSymbol] {
             symbols.compactMap { symbol in
-                guard symbol.nlist.flags?.type == .sect, predicate(symbol.nameC) else { return nil }
-                return imageSymbol(name: symbol.name, offset: symbol.offset)
+                guard case .sect(let value) = symbol.value, predicate(symbol.nameC) else {
+                    return nil
+                }
+                return sectionSymbol(name: symbol.nameC, value: value)
             }
         }
         if let symbols = macho.symbols32 { return collect(symbols) }
@@ -910,7 +914,7 @@ final class SymbolTables {
                 let entry = table.symbols[index]
                 let current = index
                 index += 1
-                guard Int32(entry.n_type) & N_TYPE == N_SECT else { continue }
+                guard case .sect = Nlist64(layout: entry).value else { continue }
                 let name = table.stringBase.advanced(by: Int(entry.n_un.n_strx))
                 var prefix = name
                 if prefix.pointee == 95 { prefix += 1 }
@@ -946,10 +950,7 @@ final class SymbolTables {
             let entry = table.symbols[index]
             let name = table.stringBase.advanced(by: Int(entry.n_un.n_strx))
             guard predicate(name),
-                let symbol = imageSymbol(
-                    name: String(cString: name),
-                    offset: table.addressStart + Int(entry.n_value)
-                )
+                let symbol = sectionSymbol(name: name, value: entry.n_value)
             else { continue }
             matches.append(symbol)
         }

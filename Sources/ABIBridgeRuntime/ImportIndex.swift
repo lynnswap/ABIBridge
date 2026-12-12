@@ -223,7 +223,7 @@ package struct ImportMetadata {
         }
         let imports = fixups.imports
         return try original.chainedPointers().compactMap { entry in
-            guard let bind = entry.pointer.fixupInfo.bind else { return nil }
+            guard let bind = entry.info.bind else { return nil }
             guard imports.indices.contains(bind.ordinal) else {
                 throw unavailable("chained import ordinal is out of range")
             }
@@ -247,9 +247,8 @@ package struct ImportMetadata {
         }
     }
 
-    // Only the reserved high ordinal range is signed. MachOKit 0.53's accessors
-    // sign-extend all ordinals and checked-convert ADDEND64 to Int; use the raw
-    // fields so large dependency indexes and negative addends preserve their bits.
+    // MachOKit sign-extends all ordinals, but only the reserved high range is signed.
+    // Keep ADDEND64 at full width even when the host's Int is narrower.
     package static func chainedImport(
         _ item: DyldChainedImport
     ) -> (ordinal: Int, nameOffset: Int, weak: Bool, addend: Int64) {

@@ -77,7 +77,7 @@ package final class VirtualEntryIndex: Sendable {
                 )
             )
         }
-        guard file.is64Bit, let preferred = file.preferredLoadAddress else {
+        guard file.is64Bit else {
             throw RuntimeResolutionError.metadataUnavailable(
                 "Named virtual entries require a 64-bit absolute table"
             )
@@ -96,17 +96,18 @@ package final class VirtualEntryIndex: Sendable {
             else { return }
             symbols[address, default: [:]][Array(name.utf8)] = name
         }
-        for symbol in file.symbols64.map(Array.init) ?? [] {
-            // STABS records can share a function address without defining an alias.
-            guard let flags = symbol.nlist.flags, flags.rawValue & N_STAB == 0,
-                flags.type == .sect, symbol.offset >= 0
-            else { continue }
-            add(symbol.name, at: UInt64(symbol.offset))
+        if let table = file.symbols64 {
+            for symbol in table {
+                guard case .sect(let address) = symbol.value else { continue }
+                add(symbol.name, at: address)
+            }
         }
         if let trie = file.exportTrie {
             for symbol in trie.exportedSymbols {
                 if let offset = symbol.offset, offset >= 0 {
-                    let address = preferred.addingReportingOverflow(UInt64(offset))
+                    let address = original.preferredLoadAddress.addingReportingOverflow(
+                        UInt64(offset)
+                    )
                     if !address.overflow { add(symbol.name, at: address.partialValue) }
                 }
             }
@@ -125,7 +126,7 @@ package final class VirtualEntryIndex: Sendable {
             do {
                 let names: [String]
                 let authentication: RuntimePointerAuthentication
-                if let bind = entry.pointer.fixupInfo.bind {
+                if let bind = entry.info.bind {
                     guard imports.indices.contains(bind.ordinal) else {
                         throw RuntimeResolutionError.metadataUnavailable(
                             "Virtual entry has an invalid import ordinal"
@@ -141,21 +142,14 @@ package final class VirtualEntryIndex: Sendable {
                     }
                     names = [name]
                     authentication = try OriginalImageMetadata.authentication(bind)
-                } else if let rebase = entry.pointer.fixupInfo.rebase {
+                } else if let rebase = entry.info.rebase {
                     // Decode the original target, not the current slot. The latter
                     // can already contain a hook and has lost declaration identity.
-                    let raw = rebase.unpackedTarget
-                    let format = entry.pointer.fixupInfo.pointerFormat
-                    let absolute =
-                        !rebase.isAuth
-                        && (format == ._64 || format == .arm64e || format == .arm64e_firmware)
-                    let target = absolute ? (raw, false) : preferred.addingReportingOverflow(raw)
-                    guard !target.1 else {
-                        throw RuntimeResolutionError.metadataUnavailable(
-                            "Virtual entry target overflow"
-                        )
-                    }
-                    names = Array(symbols[target.0]?.values ?? [:].values)
+                    let target = try original.unslidTarget(
+                        of: rebase,
+                        format: entry.info.pointerFormat
+                    )
+                    names = Array(symbols[target]?.values ?? [:].values)
                     authentication = try OriginalImageMetadata.authentication(rebase)
                 } else {
                     continue
