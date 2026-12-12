@@ -114,14 +114,13 @@ enum SwiftCallablePlan: Sendable {
     }
 
     init(
-        signature: Any.Type,
+        signature description: SwiftFunctionSignature,
         entry: SwiftEntry,
         resolver: SymbolResolver,
         trailingType: RuntimeValueType? = nil,
         consumesArguments: Bool = false,
         generic: SwiftGenericCallPlan? = nil
     ) throws {
-        let description = try SwiftFunctionSignature(signature)
         let errorPlan = try description.makeErrorPlan(schema: generic?.errorSchema)
         let opaque =
             try generic?.plansResult == true
@@ -134,7 +133,7 @@ enum SwiftCallablePlan: Sendable {
         if description.isAsync {
             self = .asynchronous(
                 try SwiftAsyncCall(
-                    signature: signature,
+                    signature: description,
                     trailingType: trailingType,
                     consumesArguments: consumesArguments,
                     errorPlan: errorPlan,
@@ -147,7 +146,7 @@ enum SwiftCallablePlan: Sendable {
         } else {
             self = .synchronous(
                 try SwiftCall(
-                    signature: signature,
+                    signature: description,
                     trailingType: trailingType,
                     consumesArguments: consumesArguments,
                     errorPlan: errorPlan,

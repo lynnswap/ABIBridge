@@ -18,7 +18,7 @@ struct SwiftAsyncTransportTests {
             "ManagedSwiftFixtures.asyncImmediate(Swift.Int64) async -> Swift.Int64"
         )
         let call = try SwiftAsyncCall(
-            signature: ((Int64) -> Int64).self,
+            signature: SwiftFunctionSignature(((Int64) -> Int64).self),
             inheritsCallerIsolation: true
         )
         #expect(
@@ -31,7 +31,9 @@ struct SwiftAsyncTransportTests {
             "ManagedSwiftFixtures.asyncConcurrent(ManagedSwiftFixtures.AsyncGate, ManagedSwiftFixtures.ErrorLifetimeToken, Swift.Int64) async -> Swift.String"
         )
         let call = try SwiftAsyncCall(
-            signature: ((AsyncGate, ErrorLifetimeToken, Int64) -> String).self,
+            signature: SwiftFunctionSignature(
+                ((AsyncGate, ErrorLifetimeToken, Int64) -> String).self
+            ),
             inheritsCallerIsolation: false
         )
         let gate = AsyncGate(), token = ErrorLifetimeToken()
@@ -48,7 +50,7 @@ struct SwiftAsyncTransportTests {
             "ManagedSwiftFixtures.asyncCaller(ManagedSwiftFixtures.AsyncGate, Swift.Int64) async -> Swift.Int64"
         )
         let call = try SwiftAsyncCall(
-            signature: ((AsyncGate, Int64) -> Int64).self,
+            signature: SwiftFunctionSignature(((AsyncGate, Int64) -> Int64).self),
             inheritsCallerIsolation: true
         )
         let gate = AsyncGate()
@@ -73,7 +75,9 @@ struct SwiftAsyncTransportTests {
             "ManagedSwiftFixtures.asyncConcurrent(ManagedSwiftFixtures.AsyncGate, ManagedSwiftFixtures.ErrorLifetimeToken, Swift.Int64) async -> Swift.String"
         )
         let call = try SwiftAsyncCall(
-            signature: ((AsyncGate, ErrorLifetimeToken, Int64) -> String).self,
+            signature: SwiftFunctionSignature(
+                ((AsyncGate, ErrorLifetimeToken, Int64) -> String).self
+            ),
             inheritsCallerIsolation: false
         )
         let gate = AsyncGate(), token = ErrorLifetimeToken()
@@ -100,10 +104,12 @@ struct SwiftAsyncTransportTests {
                 + ") async -> Swift.Double"
         )
         let call = try SwiftAsyncCall(
-            signature: ((
-                Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Double,
-                Double, Double, Double, Double, Double, Double, Double, Double, Double
-            ) -> Double).self,
+            signature: SwiftFunctionSignature(
+                ((
+                    Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Double,
+                    Double, Double, Double, Double, Double, Double, Double, Double, Double
+                ) -> Double).self
+            ),
             inheritsCallerIsolation: false
         )
         #expect(
@@ -138,7 +144,9 @@ struct SwiftAsyncTransportTests {
             "ManagedSwiftFixtures.asyncBothIndirect(ManagedSwiftFixtures.AsyncGate, ManagedSwiftFixtures.ErrorLifetimeToken, Swift.Bool) async throws(ManagedSwiftFixtures.LargeFailure) -> ManagedSwiftFixtures.ErrorSuccessPayload"
         )
         let call = try SwiftAsyncCall(
-            signature: ((AsyncGate, ErrorLifetimeToken, Bool) -> ErrorSuccessPayload).self,
+            signature: SwiftFunctionSignature(
+                ((AsyncGate, ErrorLifetimeToken, Bool) -> ErrorSuccessPayload).self
+            ),
             errorPlan: SwiftErrorPlan.make(LargeFailure.self),
             inheritsCallerIsolation: false
         )
@@ -166,7 +174,9 @@ struct SwiftAsyncTransportTests {
             "ManagedSwiftFixtures.asyncUntyped(ManagedSwiftFixtures.AsyncGate, ManagedSwiftFixtures.ErrorLifetimeToken, Swift.Bool) async throws -> Swift.String"
         )
         let call = try SwiftAsyncCall(
-            signature: ((AsyncGate, ErrorLifetimeToken, Bool) -> String).self,
+            signature: SwiftFunctionSignature(
+                ((AsyncGate, ErrorLifetimeToken, Bool) -> String).self
+            ),
             errorPlan: SwiftErrorPlan.make((any Error).self),
             inheritsCallerIsolation: false
         )
@@ -190,7 +200,9 @@ struct SwiftAsyncTransportTests {
             "ManagedSwiftFixtures.asyncTyped(ManagedSwiftFixtures.AsyncGate, ManagedSwiftFixtures.ErrorLifetimeToken, Swift.Bool) async throws(ManagedSwiftFixtures.ManagedFailure) -> Swift.String"
         let entry = try await implementation(declaration)
         let call = try SwiftAsyncCall(
-            signature: ((AsyncGate, ErrorLifetimeToken, Bool) -> String).self,
+            signature: SwiftFunctionSignature(
+                ((AsyncGate, ErrorLifetimeToken, Bool) -> String).self
+            ),
             errorPlan: SwiftErrorPlan.make(ManagedFailure.self),
             inheritsCallerIsolation: false
         )

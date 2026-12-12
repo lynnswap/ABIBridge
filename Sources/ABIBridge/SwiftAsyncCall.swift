@@ -47,7 +47,7 @@ final class SwiftAsyncCall: Sendable {
     let parameters: SwiftGenericParameters
 
     init(
-        signature: Any.Type,
+        signature: SwiftFunctionSignature,
         trailingType: RuntimeValueType? = nil,
         consumesArguments: Bool = false,
         errorPlan: SwiftErrorPlan? = nil,
@@ -57,7 +57,6 @@ final class SwiftAsyncCall: Sendable {
         closure: SwiftGenericClosurePlan? = nil
     ) throws {
         try generic?.validateMetadataArguments()
-        let signature = try SwiftFunctionSignature(signature)
         var parameters =
             try generic?.parameters ?? closure?.parameters
             ?? SwiftGenericParameters(

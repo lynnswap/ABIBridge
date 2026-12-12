@@ -25,14 +25,26 @@ public struct NativeSwiftMethod<Signature>: Sendable {
     let call: SwiftCallablePlan
 
     /// - Parameter generic: The selected declaration's call plan.
-    init(entry: SwiftEntry, type: NativeSwiftType, receiver: SwiftReceiverPlan,
-         consumesArguments: Bool = false, generic: SwiftGenericCallPlan) throws {
+    init(
+        entry: SwiftEntry,
+        signature: SwiftFunctionSignature,
+        type: NativeSwiftType,
+        receiver: SwiftReceiverPlan,
+        consumesArguments: Bool = false,
+        generic: SwiftGenericCallPlan
+    ) throws {
         self.entry = entry
         self.type = type
         self.receiver = receiver
         self.consumesArguments = consumesArguments
-        call = try SwiftCallablePlan(signature: Signature.self, entry: entry, resolver: type.resolver,
-            trailingType: receiver.trailingType, consumesArguments: consumesArguments, generic: generic)
+        call = try SwiftCallablePlan(
+            signature: signature,
+            entry: entry,
+            resolver: type.resolver,
+            trailingType: receiver.trailingType,
+            consumesArguments: consumesArguments,
+            generic: generic
+        )
         if try call.values.resultCanBorrowInputs(declaration: generic) {
             try receiver.requireBorrowable(
                 borrowed: generic.binding.declaration.borrowedInputs.map { $0.contains(.receiver) }

@@ -500,7 +500,7 @@ extension NativeSwiftClosure {
         let prepareNative: @Sendable () throws -> NativePreparationResult = {
             let discriminator = try signature.closureDiscriminator()
             let call = try SwiftAsyncCall(
-                signature: Signature.self,
+                signature: signature,
                 errorPlan: signature.makeErrorPlan(),
                 inheritsCallerIsolation: signature.inheritsCallerIsolation
             )
@@ -538,7 +538,7 @@ extension NativeSwiftClosure {
     ) throws -> SwiftClosureCodec {
         let discriminator = try generic?.discriminator ?? signature.closureDiscriminator()
         let prepared = try SwiftAsyncCall(
-            signature: Signature.self,
+            signature: signature,
             errorPlan: generic == nil ? signature.makeErrorPlan() : generic?.errorPlan,
             inheritsCallerIsolation: signature.inheritsCallerIsolation,
             closure: generic
