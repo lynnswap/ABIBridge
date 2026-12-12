@@ -2,7 +2,7 @@ import ABIBridgeCore
 import Foundation
 import Synchronization
 
-struct RuntimeCallInterfaceKey: Sendable, Equatable {
+struct RuntimeCallInterfaceKey: Sendable, Hashable {
     let result: RuntimeValueType
     let parameters: [RuntimeValueType]
     var fixedParameterCount: Int? = nil
@@ -10,6 +10,21 @@ struct RuntimeCallInterfaceKey: Sendable, Equatable {
     var typedError = false
     var inheritsCallerIsolation = false
     var witnessMethod = false
+
+    func hash(into hasher: inout Hasher) {
+        // Keep hashing independent of the argument count. Equality checks
+        // every native layout, including the middle arguments and nested fields.
+        hasher.combine(fixedParameterCount)
+        hasher.combine(typedError)
+        hasher.combine(inheritsCallerIsolation)
+        hasher.combine(witnessMethod)
+        hasher.combine(result.size)
+        hasher.combine(result.alignment)
+        hasher.combine(error?.size)
+        hasher.combine(parameters.count)
+        hasher.combine(parameters.first?.size)
+        hasher.combine(parameters.last?.size)
+    }
 
     static func == (first: Self, second: Self) -> Bool {
         guard first.parameters.count == second.parameters.count,
@@ -25,7 +40,10 @@ struct RuntimeCallInterfaceKey: Sendable, Equatable {
             guard equal(first, second) else { return false }
         default: return false
         }
-        return zip(first.parameters, second.parameters).allSatisfy(equal)
+        for index in first.parameters.indices {
+            if !equal(first.parameters[index], second.parameters[index]) { return false }
+        }
+        return true
     }
 
     private static func equal(_ first: RuntimeValueType, _ second: RuntimeValueType) -> Bool {
@@ -44,22 +62,15 @@ final class RuntimeCallInterfaceCache<Interface: Sendable>: Sendable {
     }
     #endif
 
-    private struct Entry: Sendable {
-        let key: RuntimeCallInterfaceKey
-        let preparation: Preparation
+    private enum Entry: Sendable {
+        case preparing(Preparation)
+        case ready(Interface)
     }
 
-    // The condition protects every access to state. The build only lowers
-    // immutable native layouts and never calls a codec or loads an image.
+    // Only concurrent callers joining the same build wait on this condition.
     private final class Preparation: @unchecked Sendable {
-        private enum State {
-            case pending
-            case running
-            case completed(Result<Interface, any Error>)
-        }
-
         private let condition = NSCondition()
-        private var state = State.pending
+        private var result: Result<Interface, any Error>?
         #if DEBUG
         private let beforeWaiting: (@Sendable () -> Void)?
 
@@ -68,99 +79,78 @@ final class RuntimeCallInterfaceCache<Interface: Sendable>: Sendable {
         }
         #endif
 
-        var isCompleted: Bool {
+        func wait() throws -> Interface {
             condition.lock()
             defer { condition.unlock() }
-            if case .completed = state { return true }
-            return false
+            while true {
+                if let result { return try result.get() }
+                #if DEBUG
+                // Notify under the condition lock so completion cannot
+                // overtake the waiter. The callback must not reenter the cache.
+                beforeWaiting?()
+                #endif
+                condition.wait()
+            }
         }
 
-        func result(build: () throws -> Interface) throws -> Interface {
+        func complete(_ result: Result<Interface, any Error>) {
             condition.lock()
-            while true {
-                switch state {
-                case .pending:
-                    state = .running
-                    condition.unlock()
-                    let result = Result { try build() }
-                    condition.lock()
-                    state = .completed(result)
-                    condition.broadcast()
-                    condition.unlock()
-                    return try result.get()
-                case .running:
-                    #if DEBUG
-                    // Notify under the condition lock so completion cannot
-                    // overtake the waiter. The callback must not reenter the cache.
-                    beforeWaiting?()
-                    #endif
-                    condition.wait()
-                case .completed(let result):
-                    condition.unlock()
-                    return try result.get()
-                }
-            }
+            self.result = result
+            condition.broadcast()
+            condition.unlock()
         }
     }
 
-    private let entries = Mutex<[Entry]>([])
+    private struct State {
+        var entries: [RuntimeCallInterfaceKey: Entry] = [:]
+        var completed: [(key: RuntimeCallInterfaceKey, interface: Interface)] = []
+    }
+
+    private let state = Mutex(State())
 
     func interface(
         for key: RuntimeCallInterfaceKey,
         build: () throws -> Interface
     ) throws -> Interface {
-        let preparation = entries.withLock { entries in
-            if let entry = entries.last(where: { $0.key == key }) {
-                return entry.preparation
+        var builder = false
+        let entry = state.withLock { state -> Entry in
+            if let last = state.completed.indices.last, state.completed[last].key == key {
+                return .ready(state.completed[last].interface)
             }
+            if let entry = state.entries[key] { return entry }
             #if DEBUG
             let preparation = Preparation(beforeWaiting: beforeWaitingForPreparation)
             #else
             let preparation = Preparation()
             #endif
-            entries.append(Entry(key: key, preparation: preparation))
-            return preparation
+            builder = true
+            state.entries[key] = .preparing(preparation)
+            return .preparing(preparation)
         }
-        var built = false
-        let result: Interface
-        do {
-            result = try preparation.result {
-                built = true
-                return try build()
-            }
-        } catch {
-            let retired = entries.withLock { entries in
-                var retired: [Entry] = []
-                entries.removeAll { entry in
-                    guard entry.preparation === preparation else { return false }
-                    retired.append(entry)
-                    return true
+        switch entry {
+        case .ready(let interface):
+            return interface
+        case .preparing(let preparation):
+            guard builder else { return try preparation.wait() }
+            let result = Result { try build() }
+            let retired = state.withLock { state -> Interface? in
+                guard case .success(let interface) = result else {
+                    state.entries[key] = nil
+                    return nil
                 }
-                return retired
+                state.entries[key] = .ready(interface)
+                // Only completed entries participate in eviction. Other
+                // callers can still join any in-flight build by its key.
+                state.completed.append((key, interface))
+                guard state.completed.count > 64 else { return nil }
+                let oldest = state.completed.removeFirst()
+                state.entries[oldest.key] = nil
+                return oldest.interface
             }
+            preparation.complete(result)
+            // Interface disposal can reenter the loader or another lookup.
             withExtendedLifetime(retired) {}
-            throw error
+            return try result.get()
         }
-        // Only the builder adds a completed entry. Hits and waiters can
-        // return without locking every preparation to check for eviction.
-        guard built else { return result }
-        let retired = entries.withLock { entries -> [Entry] in
-            guard entries.count > 64 else { return [] }
-            // In-flight entries remain available to all callers. Only the
-            // completed cache is bounded; active handles survive eviction.
-            var completedCount = entries.lazy.filter { $0.preparation.isCompleted }.count
-            var retired: [Entry] = []
-            entries.removeAll { entry in
-                guard completedCount > 64, entry.preparation.isCompleted else { return false }
-                completedCount -= 1
-                retired.append(entry)
-                return true
-            }
-            return retired
-        }
-        // An interface can acquire callback stubs and image leases after its
-        // preparation. Their disposal can reenter the loader or another lookup.
-        withExtendedLifetime(retired) {}
-        return result
     }
 }

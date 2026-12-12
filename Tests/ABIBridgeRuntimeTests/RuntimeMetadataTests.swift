@@ -107,15 +107,15 @@ struct RuntimeMetadataTests {
     @Test func physicalInterfaceCacheKeepsConventionAndOwnership() throws {
         let word = try RuntimeValueType(scalar: ABIValueInt64)
         let direct = try RuntimeSwiftCallInterface.cached(result: word, parameters: [word])
+        let indirect = try RuntimeValueType(indirectSwiftSize: 8, alignment: 8)
+        #expect(
+            try RuntimeSwiftCallInterface.cached(result: indirect, parameters: [word]) !== direct
+        )
         #expect(
             try RuntimeSwiftCallInterface.cached(
                 result: RuntimeValueType(scalar: ABIValueInt64),
                 parameters: [word]
             ) === direct
-        )
-        let indirect = try RuntimeValueType(indirectSwiftSize: 8, alignment: 8)
-        #expect(
-            try RuntimeSwiftCallInterface.cached(result: indirect, parameters: [word]) !== direct
         )
         let typed = try RuntimeSwiftCallInterface.cached(
             result: word,
