@@ -86,6 +86,11 @@ struct SwiftHostConversion: Sendable {
 
     // MARK: Plans
 
+    var isPlainScalar: Bool {
+        guard case .identity = kind else { return false }
+        return schema.kind == .scalar
+    }
+
     var tuple: SwiftTupleValuePlan? {
         switch kind {
         case .tuple(let plan): plan
