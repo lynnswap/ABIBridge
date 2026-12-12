@@ -26,10 +26,14 @@ public struct NativeType: Sendable, Hashable {
     public let fields: [Field]
 
     private let representation: Representation
-    let cType: CValueType?
+    let cType: RuntimeValueType?
 
-    private init(name: String, representation: Representation, cType: CValueType,
-                 fields: [Field] = []) {
+    private init(
+        name: String,
+        representation: Representation,
+        cType: RuntimeValueType,
+        fields: [Field] = []
+    ) {
         self.name = name
         self.representation = representation
         self.cType = cType
@@ -49,14 +53,17 @@ public struct NativeType: Sendable, Hashable {
 
     // These fixed constants are accepted by the internal scalar-type API.
     private static func scalar(_ kind: Int, named name: String) -> Self {
-        .init(name: name, representation: .scalar(kind), cType: try! CValueType(scalar: kind))
+        .init(name: name, representation: .scalar(kind), cType: try! RuntimeValueType(scalar: kind))
     }
 
     /// No result value; not a valid explicit C parameter or structure field.
     public static let void = scalar(ABIValueVoid, named: "void")
     /// A C Boolean, represented by a canonical zero or one byte.
-    public static let bool = Self(name: "bool", representation: .boolean,
-                                  cType: try! CValueType(scalar: ABIValueUInt8))
+    public static let bool = Self(
+        name: "bool",
+        representation: .boolean,
+        cType: try! RuntimeValueType(scalar: ABIValueUInt8)
+    )
     /// A signed 8-bit integer.
     public static let int8 = scalar(ABIValueInt8, named: "int8_t")
     /// An unsigned 8-bit integer.
@@ -94,7 +101,7 @@ public struct NativeType: Sendable, Hashable {
     ///   C representation. Packed, union, and nontrivial layouts need an adapter.
     public static func structure(named name: String, fields: [NativeType]) throws -> Self {
         let types = try fields.map { try $0.requireCType() }
-        let cType = try CValueType(fields: types)
+        let cType = try RuntimeValueType(fields: types)
         let layouts = fields.enumerated().map {
             Field(type: $0.element, offset: ABIValueTypeGetFieldOffset(cType.handle, $0.offset))
         }
@@ -118,7 +125,7 @@ public struct NativeType: Sendable, Hashable {
         return .init(name: name, size: size, alignment: alignment)
     }
 
-    func requireCType() throws -> CValueType {
+    func requireCType() throws -> RuntimeValueType {
         guard let cType else {
             throw ABIResolutionError.unsupportedDeclaration(
                 "Opaque storage \(name) needs a C-compatible adapter before by-value invocation."

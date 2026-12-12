@@ -10,7 +10,7 @@ struct ObjCHookValidation {
     let consumed: Bool
     let consumedArguments: Set<Int>
     let binding: ObjCInvocationBinding
-    let interface: CCallInterface
+    let interface: RuntimeCCallInterface
 }
 
 extension NativeObjCMethodHook {

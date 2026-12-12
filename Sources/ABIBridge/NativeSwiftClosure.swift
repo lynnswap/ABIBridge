@@ -12,20 +12,6 @@ final class SwiftClosureCodeOwner {
     }
 }
 
-final class SwiftClosureCallbackOwner: Sendable {
-    let runtime: RuntimeSwiftClosureCallbackOwner
-    var handle: OpaquePointer { runtime.handle }
-    var function: ABIUnmanagedFunction { runtime.function }
-    let implementation: SwiftImplementation
-    init(_ runtime: RuntimeSwiftClosureCallbackOwner) {
-        self.runtime = runtime
-        implementation = SwiftImplementation(runtime.implementation)
-    }
-    convenience init(handle: OpaquePointer) throws {
-        self.init(try RuntimeSwiftClosureCallbackOwner(handle: handle))
-    }
-}
-
 enum SwiftClosureCall {
     case host(SwiftClosureHost)
     case synchronous(SwiftClosureStorage, SwiftCall)
@@ -379,7 +365,7 @@ extension NativeSwiftClosure: SwiftClosureValue {
             errorPlan: generic == nil ? signature.makeErrorPlan() : generic?.errorPlan,
             closure: generic
         )
-        let interface: SwiftCallInterface
+        let interface: RuntimeSwiftCallInterface
         if let generic {
             guard case .synchronous(let original) = generic.transport else {
                 preconditionFailure("The prepared closure effects must agree.")
@@ -397,7 +383,7 @@ extension NativeSwiftClosure: SwiftClosureValue {
             else {
                 throw ABIInvocationError.unexpectedNilResult(expected: "a Swift closure")
             }
-            return try SwiftImplementation(function: entry, retaining: nil)
+            return try RuntimeImplementation(function: entry, retaining: nil)
         }
         let forwardingEntry = try prepared.interface.closureEntry()
         let makeValue:
@@ -470,9 +456,9 @@ extension NativeSwiftClosure: SwiftClosureValue {
                     )
                 )
             }
-        let pointer = try CValueType(scalar: ABIValuePointer)
+        let pointer = try RuntimeValueType(scalar: ABIValuePointer)
         return SwiftClosureCodec(
-            type: try CValueType(fields: [pointer, pointer]),
+            type: try RuntimeValueType(fields: [pointer, pointer]),
             nativePlan: generic,
             encoding: { value, owner in
                 try (value as! Self).encodeClosureResult(generic: generic, retainingCode: owner)
@@ -577,7 +563,7 @@ extension NativeSwiftClosure {
         if let native = prepared.closure {
             try native.validateNativeValues(for: plan)
             if native.hasSameNativeABI(as: plan) { return original.encoded() }
-        } else if !plan.convertsValues, interface.runtime.hasSameABI(as: prepared.interface.runtime) {
+        } else if !plan.convertsValues, interface.hasSameABI(as: prepared.interface) {
             return original.encoded()
         }
         if let factory = original.callbackFactory, factory.signature == Signature.self {

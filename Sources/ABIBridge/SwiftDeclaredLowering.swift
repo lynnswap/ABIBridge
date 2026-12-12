@@ -14,9 +14,9 @@ enum SwiftDeclaredLowering {
     /// stored as `layout`, does not pass as the declared `type` does.
     static func check(
         _ host: Any.Type,
-        layout: CValueType,
+        layout: RuntimeValueType,
         as type: String,
-        declared: CValueType,
+        declared: RuntimeValueType,
         position: SwiftValuePosition
     ) throws {
         let isResult = position == .result
@@ -40,10 +40,10 @@ enum SwiftDeclaredLowering {
     /// storage with which Swift passes it there. The ABI is wrong for any
     /// declaration, so the failure is not a mismatch with one candidate.
     static func checkExplicit(
-        _ explicit: CValueType,
+        _ explicit: RuntimeValueType,
         statedBy source: String,
         forOptional type: Any.Type,
-        own: CValueType
+        own: RuntimeValueType
     ) throws {
         let passes = withExtendedLifetime((explicit, own)) {
             ABISwiftValuePassesAs(explicit.handle, own.handle, false)
@@ -73,15 +73,19 @@ enum SwiftDeclaredLowering {
     }
 
     /// How a value stored as `type` passes as an argument.
-    static func lowering(of type: CValueType) -> String { description(of: type, false) }
+    static func lowering(of type: RuntimeValueType) -> String { description(of: type, false) }
 
     /// How a value stored as `type` passes as a result.
-    static func lowering(ofResult type: CValueType) -> String { description(of: type, true) }
+    static func lowering(ofResult type: RuntimeValueType) -> String { description(of: type, true) }
 
     /// Whether values stored as `first` and as `second` pass alike: in the
     /// same register components, or by address in the same role with storage
     /// of the same size and alignment.
-    static func passAlike(_ first: CValueType, _ second: CValueType, isResult: Bool) -> Bool {
+    static func passAlike(
+        _ first: RuntimeValueType,
+        _ second: RuntimeValueType,
+        isResult: Bool
+    ) -> Bool {
         withExtendedLifetime((first, second)) {
             ABISwiftValuePassesAs(first.handle, second.handle, isResult)
                 && ABISwiftValuePassesAs(second.handle, first.handle, isResult)
@@ -106,7 +110,7 @@ enum SwiftDeclaredLowering {
         }
     }
 
-    private static func description(of type: CValueType, _ isResult: Bool) -> String {
+    private static func description(of type: RuntimeValueType, _ isResult: Bool) -> String {
         withExtendedLifetime(type) {
             guard let text = ABICopySwiftValueLoweringDescription(type.handle, isResult) else {
                 return ""

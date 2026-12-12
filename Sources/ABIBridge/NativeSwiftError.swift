@@ -32,8 +32,7 @@ public final class NativeSwiftError: Error, @unchecked Sendable, CustomStringCon
 }
 
 struct SwiftErrorPlan: Sendable {
-    let type: CValueType
-    let isTyped: Bool
+    let convention: RuntimeErrorConvention
     let identity: ObjectIdentifier
     let makeStorage: @Sendable () -> NativeValueStorage
     let decode: @Sendable (NativeValueStorage) throws -> any Error
@@ -61,7 +60,8 @@ struct SwiftErrorPlan: Sendable {
 
     private init<Failure: Error>(_ failure: Failure.Type, schema: SwiftValueSchema?) throws {
         identity = ObjectIdentifier(Failure.self)
-        isTyped = schema != nil || Failure.self != (any Error).self
+        let type: RuntimeValueType
+        let isTyped = schema != nil || Failure.self != (any Error).self
         initialize = swiftResultInitializer(nativeMetadata: Failure.self)
         @Sendable func storage(owner: AnyObject? = nil) -> NativeValueStorage {
             NativeValueStorage(size: MemoryLayout<Failure>.stride, alignment: MemoryLayout<Failure>.alignment, owner: owner)
@@ -95,7 +95,7 @@ struct SwiftErrorPlan: Sendable {
                 return storage.take(as: Failure.self)
             }
         } else if !isTyped {
-            type = try CValueType(scalar: ABIValuePointer)
+            type = try RuntimeValueType(scalar: ABIValuePointer)
             makeStorage = { NativeValueStorage(size: MemoryLayout<Failure>.stride,
                                                alignment: MemoryLayout<Failure>.alignment) }
             decode = { $0.take(as: Failure.self) }
@@ -114,5 +114,6 @@ struct SwiftErrorPlan: Sendable {
                 try conversion.decode($0, retaining: nil, retainingCode: nil, as: Failure.self)
             }
         }
+        convention = RuntimeErrorConvention(type: type, isTyped: isTyped)
     }
 }

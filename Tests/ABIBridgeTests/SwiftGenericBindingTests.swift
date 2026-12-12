@@ -934,21 +934,21 @@ struct SwiftGenericBindingTests {
     #endif
 
     @Test func objectConstraintMetadataFollowsSwiftSelfConformanceRules() throws {
-        #expect(SwiftObjectType(AnyObject.self) != nil)
-        #expect(SwiftObjectType((any NSObjectProtocol).self) != nil)
-        let object = try #require(SwiftObjectType((any NSCopying & NSObject).self))
+        #expect(RuntimeObjectType(AnyObject.self) != nil)
+        #expect(RuntimeObjectType((any NSObjectProtocol).self) != nil)
+        let object = try #require(RuntimeObjectType((any NSCopying & NSObject).self))
         #expect(object.isSubclass(of: NSObject.self))
         #expect(!object.isSubclass(of: NSString.self))
         #expect(object.conforms(to: try #require(NSProtocolFromString("NSCopying"))))
         let nsObject = try #require(NSProtocolFromString("NSObject"))
         #expect(object.conforms(to: nsObject))
-        let subclass = try #require(SwiftObjectType(GenericObjectiveCSubclass.self))
+        let subclass = try #require(RuntimeObjectType(GenericObjectiveCSubclass.self))
         #expect(subclass.conforms(to: nsObject))
         for type: Any.Type in [
             String.self, AnyObject.Type.self, AnyObject.Protocol.self,
             (any GenericSwiftClassOnly).self, (@convention(block) () -> Void).self,
         ] {
-            #expect(SwiftObjectType(type) == nil)
+            #expect(RuntimeObjectType(type) == nil)
         }
     }
 

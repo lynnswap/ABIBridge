@@ -86,7 +86,7 @@ func prepareImportedCallback<Result, each Argument>(
         signature: signature,
         unnamed: "<imported function>"
     )
-    var types: [CValueType] = []
+    var types: [RuntimeValueType] = []
     for codec in repeat each prepared.arguments { types.append(codec.type) }
     return FunctionCallbackBox(
         result: prepared.result.type,

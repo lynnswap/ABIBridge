@@ -1202,7 +1202,7 @@ struct SwiftRuntimeValueProjectionTests {
             Issue.record("Expected the stored synchronous closure's prepared call interface")
             return
         }
-        #expect(call.interface.runtime === prepared)
+        #expect(call.interface === prepared)
         let observations = gate.observations.withLock { $0 }
         #expect(!observations.isEmpty && observations.allSatisfy { !$0 })
         #endif

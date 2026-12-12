@@ -3,46 +3,16 @@ import ABIBridgeCore
 import ABIBridgeCore.Backend
 import Synchronization
 
-/// Owns an authenticated code pointer and its containing image, when available.
-final class SwiftImplementation: Sendable {
-    let runtime: RuntimeImplementation
-    var handle: OpaquePointer { runtime.handle }
-    var owner: (any Sendable)? { runtime.owner }
-    var image: NativeImage? { runtime.image }
-    var function: ABIUnmanagedFunction { runtime.function }
-    var generation: UInt64 { runtime.generation }
-    init(_ runtime: RuntimeImplementation) { self.runtime = runtime }
-    init?(
-        bits: UInt,
-        storage: UnsafeRawPointer,
-        authentication: NativePointerAuthentication,
-        retaining owner: (any Sendable)?
-    ) throws {
-        guard
-            let runtime = try RuntimeImplementation(
-                bits: bits,
-                storage: storage,
-                authentication: authentication,
-                retaining: owner
-            )
-        else { return nil }
-        self.runtime = runtime
-    }
-    init(function: ABIUnmanagedFunction, retaining owner: (any Sendable)?) throws {
-        runtime = try RuntimeImplementation(function: function, retaining: owner)
-    }
-}
-
 // Saved native pointers can outlive restoration and their Swift handles. Pin
 // image generations once; anonymous code or additional owners need their own
 // keepalive. No owner is released while holding this lock.
 private enum PublishedSwiftCode {
     struct Pins {
-        var images: [UInt64: SwiftImplementation] = [:]
-        var owned: [ObjectIdentifier: SwiftImplementation] = [:]
+        var images: [UInt64: RuntimeImplementation] = [:]
+        var owned: [ObjectIdentifier: RuntimeImplementation] = [:]
     }
     static let pins = Mutex(Pins())
-    static func retain(_ implementation: SwiftImplementation) {
+    static func retain(_ implementation: RuntimeImplementation) {
         pins.withLock { pins in
             if implementation.generation != 0 && implementation.owner == nil {
                 if pins.images[implementation.generation] == nil {
@@ -60,7 +30,7 @@ public struct NativeSwiftFunctionImplementation<Signature>: Sendable {
     private let function: NativeSwiftFunction<Signature>
     /// The declaration whose importing reference was captured, not the name of an implementation installed earlier by another writer.
     public var declaration: NativeDeclaration { function.declaration }
-    init(_ prototype: NativeSwiftFunction<Signature>, _ entry: SwiftImplementation) {
+    init(_ prototype: NativeSwiftFunction<Signature>, _ entry: RuntimeImplementation) {
         function = prototype.capturing(entry)
     }
     /// Invokes the captured code with the original function's supplied contract. The caller satisfies the function's ABI, ownership and isolation rules.
@@ -83,7 +53,7 @@ public struct NativeSwiftMethodImplementation<Signature>: Sendable {
     private let method: NativeSwiftMethod<Signature>
     /// The declaration whose reference was captured; not an inferred code identity.
     public var declaration: NativeDeclaration { method.declaration }
-    init(_ prototype: NativeSwiftMethod<Signature>, _ entry: SwiftImplementation) {
+    init(_ prototype: NativeSwiftMethod<Signature>, _ entry: RuntimeImplementation) {
         method = prototype.capturing(entry)
     }
     /// Invokes the captured instance member on the supplied receiver.
@@ -158,7 +128,7 @@ final class SwiftReplacementStorage: @unchecked Sendable {
         let address: UInt
         let before: UInt
         let after: UInt
-        let original: SwiftImplementation?
+        let original: RuntimeImplementation?
         var pending = false
         var wasPublished = false
         var mutation: NativePointerSlotMutation?
@@ -178,16 +148,16 @@ final class SwiftReplacementStorage: @unchecked Sendable {
     }
     struct State { var slots: [Slot] }
     private let state: Mutex<State>
-    private let replacement: SwiftImplementation
+    private let replacement: RuntimeImplementation
     private let storageOwners: Any
     private let transport: SwiftReplacementTransport
 
     struct CapturedSlot {
         let address: UInt
         let before: UInt
-        let original: SwiftImplementation?
+        let original: RuntimeImplementation?
         let authentication: NativePointerAuthentication
-        let asyncEntry: SwiftAsyncEntry?
+        let asyncEntry: RuntimeSwiftAsyncEntry?
     }
 
     static func capture(
@@ -229,7 +199,7 @@ final class SwiftReplacementStorage: @unchecked Sendable {
 
     init(
         captured: [CapturedSlot],
-        replacement: SwiftImplementation,
+        replacement: RuntimeImplementation,
         retaining owners: Any,
         replacementDescriptor: UnsafeRawPointer? = nil,
         transport: SwiftReplacementTransport = .live
@@ -353,9 +323,9 @@ struct SwiftSlotCode {
     /// The slot's raw bits.
     let bits: UInt
     /// The authenticated code; for an async slot, its entry's function.
-    let implementation: SwiftImplementation?
+    let implementation: RuntimeImplementation?
     /// The async function pointer an async slot holds.
-    let asyncEntry: SwiftAsyncEntry?
+    let asyncEntry: RuntimeSwiftAsyncEntry?
 
     init(
         at address: UInt,
@@ -371,7 +341,7 @@ struct SwiftSlotCode {
         else { throw ABIResolutionError.invalidAddress }
         self.bits = bits
         guard asynchronous else {
-            implementation = try SwiftImplementation(
+            implementation = try RuntimeImplementation(
                 bits: bits,
                 storage: storage,
                 authentication: authentication,
@@ -389,9 +359,9 @@ struct SwiftSlotCode {
                 authentication.addressDiversity
             )
         else { throw ABIResolutionError.invalidAddress }
-        let entry = try SwiftAsyncEntry(descriptor: descriptor)
+        let entry = try RuntimeSwiftAsyncEntry(descriptor: descriptor)
         let image = try runtimeImplementationImage(containing: descriptor)
-        implementation = try SwiftImplementation(
+        implementation = try RuntimeImplementation(
             function: entry.function,
             retaining: (owner, entry, image)
         )

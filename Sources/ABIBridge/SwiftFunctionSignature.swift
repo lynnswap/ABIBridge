@@ -2,45 +2,33 @@ import ABIBridgeRuntime
 import ABIBridgeCore
 import ABIBridgeCore.Backend
 
-/// The function metadata's formal types and effects, before declaration-level lowering. https://github.com/swiftlang/swift/blob/swift-6.3-RELEASE/include/swift/ABI/Metadata.h
-struct SwiftFunctionMetadata: Sendable {
-    let runtime: RuntimeFunctionMetadata
-    var flags: UInt { runtime.flags }
-    var parameters: [Any.Type] { runtime.parameters }
-    var result: Any.Type { runtime.result }
-    var failure: Any.Type { runtime.failure }
-    var parameterFlags: [UInt32] { runtime.parameterFlags }
-    var globalActor: Any.Type? { runtime.globalActor }
-    var extendedFlags: UInt32 { runtime.extendedFlags }
+extension RuntimeFunctionMetadata {
     var attributes: SwiftFunctionAttributes {
         SwiftFunctionAttributes(
-            isAsync: runtime.isAsync,
-            isEscaping: runtime.isEscaping,
-            isSendable: runtime.isSendable,
-            isolation: runtime.isolation,
-            differentiability: runtime.differentiability,
-            hasSendingResult: runtime.hasSendingResult,
-            parameterFlags: runtime.parameterFlags.map { $0 & ~7 }
+            isAsync: isAsync,
+            isEscaping: isEscaping,
+            isSendable: isSendable,
+            isolation: isolation,
+            differentiability: differentiability,
+            hasSendingResult: hasSendingResult,
+            parameterFlags: parameterFlags.map { $0 & ~7 }
         )
-    }
-    init(_ type: Any.Type) throws {
-        runtime = try RuntimeFunctionMetadata(type)
     }
 }
 
 struct SwiftFunctionSignature: Sendable {
-    private let metadata: SwiftFunctionMetadata
+    private let metadata: RuntimeFunctionMetadata
     var parameters: [Any.Type] { metadata.parameters }
     var result: Any.Type { metadata.result }
     var failure: Any.Type { metadata.failure }
-    var isAsync: Bool { metadata.attributes.isAsync }
+    var isAsync: Bool { metadata.isAsync }
     var attributes: SwiftFunctionAttributes { metadata.attributes }
     var globalActor: Any.Type? { metadata.globalActor }
-    var inheritsCallerIsolation: Bool { metadata.attributes.isolation == .caller }
+    var inheritsCallerIsolation: Bool { metadata.isolation == .caller }
     let parameterConventions: [SwiftArgumentConvention]
 
     init(_ type: Any.Type, nativeConventions: Bool = false) throws {
-        let metadata = try SwiftFunctionMetadata(type)
+        let metadata = try RuntimeFunctionMetadata(type)
         guard metadata.flags & 0x00ff0000 == 0 else {
             throw ABIResolutionError.unsupportedDeclaration(
                 "Expected the native Swift function convention."
@@ -62,7 +50,7 @@ struct SwiftFunctionSignature: Sendable {
                 )
             }
         }
-        guard metadata.attributes.differentiability == .none else {
+        guard metadata.differentiability == .none else {
             throw ABIResolutionError.unsupportedDeclaration(
                 "Differentiable function types require their native invocation conventions."
             )
@@ -72,7 +60,7 @@ struct SwiftFunctionSignature: Sendable {
                 "This global-actor function requires its actor's native invocation convention."
             )
         }
-        guard metadata.attributes.isolation != .isolatedAny else {
+        guard metadata.isolation != .isolatedAny else {
             throw ABIResolutionError.unsupportedDeclaration(
                 "An isolated-any function requires a dynamic isolation context."
             )
@@ -129,7 +117,7 @@ enum SwiftCallablePlan: Sendable {
         signature: Any.Type,
         entry: SwiftEntry,
         resolver: SymbolResolver,
-        trailingType: CValueType? = nil,
+        trailingType: RuntimeValueType? = nil,
         consumesArguments: Bool = false,
         generic: SwiftGenericCallPlan? = nil
     ) throws {
@@ -209,7 +197,7 @@ struct SwiftCallValues: Sendable {
     struct Argument: Sendable {
         let conversion: SwiftHostConversion
         /// The storage with which the argument passes.
-        let type: CValueType
+        let type: RuntimeValueType
         /// How native code receives the argument.
         let convention: SwiftArgumentConvention
         /// Whether the argument passes to an async function.
@@ -257,7 +245,8 @@ struct SwiftCallValues: Sendable {
                 self.asynchronous = planned
             case .runtimeValue(let runtime, let planned, let plannedAsynchronous):
                 type =
-                    planned == .inoutValue ? try CValueType(scalar: ABIValuePointer) : runtime.type
+                    planned == .inoutValue
+                    ? try RuntimeValueType(scalar: ABIValuePointer) : runtime.type
                 convention = planned
                 self.asynchronous = plannedAsynchronous
             case .tuple(let tuple, let consuming, let planned):
@@ -274,7 +263,7 @@ struct SwiftCallValues: Sendable {
     struct Result: Sendable {
         let conversion: SwiftHostConversion
         let scoped: SwiftRuntimeValuePlan?
-        var type: CValueType { conversion.type }
+        var type: RuntimeValueType { conversion.type }
         func makeStorage() -> NativeValueStorage { conversion.makeStorage() }
     }
     let arguments: [Argument]
@@ -335,7 +324,7 @@ struct SwiftCallValues: Sendable {
     func borrowedArgumentTypes(
         parameters: SwiftGenericParameters,
         declaration: SwiftGenericCallPlan?
-    ) throws -> [Int: CValueType] {
+    ) throws -> [Int: RuntimeValueType] {
         try borrowedArgumentTypes(
             parameters: parameters,
             formal: declaration?.binding.declaration.arguments,
@@ -351,9 +340,9 @@ struct SwiftCallValues: Sendable {
         binding: SwiftGenericBinding?,
         stated: Set<SwiftBorrowedInputs.Input>?,
         canBorrow: Bool
-    ) throws -> [Int: CValueType] {
+    ) throws -> [Int: RuntimeValueType] {
         guard canBorrow || stated != nil else { return [:] }
-        var addressed: [Int: CValueType] = [:]
+        var addressed: [Int: RuntimeValueType] = [:]
         // The arguments of each parameter, with its formal type where a
         // declaration names one. A pack passes its elements through one
         // buffer of their addresses either way, so only whole values count.
@@ -399,7 +388,7 @@ struct SwiftCallValues: Sendable {
                 if let tuple = argument.conversion.tuple {
                     addressed[index] = try SwiftValueSchema.storage(of: tuple.nativeMetadata)
                 } else {
-                    addressed[index] = try CValueType(
+                    addressed[index] = try RuntimeValueType(
                         indirectSwiftSize: argument.type.size,
                         alignment: argument.type.alignment
                     )

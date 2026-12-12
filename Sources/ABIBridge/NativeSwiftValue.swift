@@ -267,7 +267,7 @@ final class SwiftOptionalSourceTransfer {
 /// Native metadata owns value operations; the formal declaration owns ABI placement.
 struct SwiftRuntimeValuePlan: Sendable {
     let valueType: NativeSwiftType
-    let type: CValueType
+    let type: RuntimeValueType
     private(set) var nativeTuple: SwiftTupleValuePlan?
     let nativeClosure: SwiftGenericClosurePlan?
     /// How the host represents the native value, when not as a handle of it.
@@ -300,7 +300,11 @@ struct SwiftRuntimeValuePlan: Sendable {
     private let constants: SwiftValueConstants
     private let knownTypes: [NativeSwiftType]
 
-    init(metadata: Any.Type, type: CValueType, resolver: SymbolResolver, retaining images: [NativeImage],
+    init(
+        metadata: Any.Type,
+        type: RuntimeValueType,
+        resolver: SymbolResolver,
+        retaining images: [NativeImage],
         knownTypes: [NativeSwiftType] = [],
         nativeTuple: SwiftTupleValuePlan? = nil,
         nativeClosure: SwiftGenericClosurePlan? = nil
@@ -650,7 +654,9 @@ struct SwiftRuntimeValuePlan: Sendable {
         // Borrowing and consuming preserve the value's dynamic class.
         guard convention != .inoutValue, let actualClass = actual.metadata as? AnyClass else { return false }
         return expected.metadata == AnyObject.self
-            || (expected.metadata as? AnyClass).map { SwiftObjectType(actualClass)?.isSubclass(of: $0) == true } == true
+            || (expected.metadata as? AnyClass).map {
+                RuntimeObjectType(actualClass)?.isSubclass(of: $0) == true
+            } == true
     }
 
     func encode(_ value: Any, convention: SwiftArgumentConvention, asynchronous: Bool) throws -> NativeValueStorage {

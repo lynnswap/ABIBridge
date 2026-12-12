@@ -40,47 +40,6 @@ func swiftNativeTypeName(_ type: Any.Type) throws -> String {
     return name
 }
 
-final class SwiftCallInterface: @unchecked Sendable {
-    let runtime: RuntimeSwiftCallInterface
-    var handle: OpaquePointer { runtime.handle }
-
-    func closureEntry() throws -> SwiftClosureCallbackOwner {
-        try SwiftClosureCallbackOwner(interface: self)
-    }
-
-    init(
-        result: CValueType,
-        parameters: [CValueType],
-        errorPlan: SwiftErrorPlan? = nil,
-        witnessMethod: Bool = false
-    ) throws {
-        runtime = try RuntimeSwiftCallInterface.cached(
-            result: result.runtime,
-            parameters: parameters.map(\.runtime),
-            errorPlan: errorPlan.map {
-                RuntimeErrorConvention(type: $0.type.runtime, isTyped: $0.isTyped)
-            },
-            witnessMethod: witnessMethod
-        )
-    }
-}
-
-extension SwiftCallInterface {
-    static func cached(
-        result: CValueType,
-        parameters: [CValueType],
-        errorPlan: SwiftErrorPlan? = nil,
-        witnessMethod: Bool = false
-    ) throws -> SwiftCallInterface {
-        try SwiftCallInterface(
-            result: result,
-            parameters: parameters,
-            errorPlan: errorPlan,
-            witnessMethod: witnessMethod
-        )
-    }
-}
-
 /// A prepared native Swift function with explicit error and async conventions.
 ///
 /// Calls use the platform Swift convention. Async signatures preserve the native task across suspension; throwing signatures surface native errors as `NativeSwiftError`. Use `NativeSwiftClosure` for callbacks and `NativeSwiftInout`, `NativeSwiftBorrowing`, or `NativeSwiftConsuming` for explicit argument conventions.
@@ -151,7 +110,7 @@ public struct NativeSwiftFunction<Signature>: Sendable {
         )
     }
 
-    func capturing(_ implementation: SwiftImplementation) -> Self {
+    func capturing(_ implementation: RuntimeImplementation) -> Self {
         var result = self
         result.entry.implementation = implementation
         return result

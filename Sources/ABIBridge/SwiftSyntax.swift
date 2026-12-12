@@ -71,12 +71,12 @@ final class SwiftSyntax: @unchecked Sendable {
         {
             return try containerType(kind: 0x202, elements: [wrapped])
         }
-        if let metatype = SwiftMetatypeMetadata(type), let instance = metatype.instance,
+        if let metatype = RuntimeMetatypeMetadata(type), let instance = metatype.instance,
             let wrapped = try extendedMetadataType(instance)
         {
             return try containerType(kind: UInt32(kind!.rawValue), elements: [wrapped])
         }
-        if let tuple = SwiftTupleMetadata(type) {
+        if let tuple = RuntimeTupleMetadata(type) {
             let extended = try tuple.elements.map { try extendedMetadataType($0.type) }
             guard extended.contains(where: { $0 != nil }) else { return nil }
             let elements = try tuple.elements.enumerated().map { index, element in
@@ -85,7 +85,7 @@ final class SwiftSyntax: @unchecked Sendable {
             return try containerType(kind: 0x301, elements: elements, labels: tuple.labels)
         }
         if kind == .function {
-            let info = try SwiftFunctionMetadata(type)
+            let info = try RuntimeFunctionMetadata(type)
             let types = [info.result] + info.parameters
             let extended = try types.map(extendedMetadataType)
             guard extended.contains(where: { $0 != nil }) else { return nil }
@@ -106,7 +106,7 @@ final class SwiftSyntax: @unchecked Sendable {
                                 elements[0].pointer,
                                 failure?.pointer,
                                 actor?.pointer,
-                                info.attributes.differentiability.rawValue
+                                info.differentiability.rawValue
                             )
                         }
                     }

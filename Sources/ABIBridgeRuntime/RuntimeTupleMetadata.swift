@@ -1,5 +1,6 @@
 import ABIBridgeCore
 
+/// Swift tuple metadata supplies the instantiated element offsets, which need not match a C struct's tail-padding rules.
 package struct RuntimeTupleMetadata {
     package struct Element {
         package init(type: Any.Type, offset: Int) { self.type = type; self.offset = offset }

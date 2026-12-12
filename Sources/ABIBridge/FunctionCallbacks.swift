@@ -68,14 +68,14 @@ struct FunctionCallbackSignature<Result, each Argument>: Sendable {
 }
 
 final class FunctionCallbackBox {
-    let result: CValueType
-    let parameters: [CValueType]
+    let result: RuntimeValueType
+    let parameters: [RuntimeValueType]
     let declaration: NativeDeclaration?
     let invoke: (OpaquePointer) throws -> Void
     let failure: @Sendable (any Error) -> Void
     init(
-        result: CValueType,
-        parameters: [CValueType],
+        result: RuntimeValueType,
+        parameters: [RuntimeValueType],
         declaration: NativeDeclaration? = nil,
         invoke: @escaping (OpaquePointer) throws -> Void,
         failure: @escaping @Sendable (any Error) -> Void

@@ -1,6 +1,7 @@
 import ABIBridgeCore
 import ABIBridgeCore.Backend
 
+/// Formal function types and effects before lowering. See Swift ABI Metadata.h.
 package struct RuntimeFunctionMetadata: Sendable {
     package let flags: UInt
     package let parameters: [Any.Type]

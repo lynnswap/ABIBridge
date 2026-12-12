@@ -6,7 +6,7 @@ final class SwiftAsyncClosureStorage {
     let value: ABISwiftClosureValue
     private let ownsContext: Bool
     let callbackFactory: SwiftClosureBodyFactory?
-    let entry: SwiftAsyncEntry
+    let entry: RuntimeSwiftAsyncEntry
     let codeOwner: Any
     let codeLifetime: SwiftValueCodeLifetime?
 
@@ -16,7 +16,7 @@ final class SwiftAsyncClosureStorage {
         retaining owner: Any?,
         codeLifetime: SwiftValueCodeLifetime? = nil,
         ownsContext: Bool = true,
-        entry prepared: SwiftAsyncEntry? = nil
+        entry prepared: RuntimeSwiftAsyncEntry? = nil
     ) throws {
         self.ownsContext = ownsContext
         let image: NativeImage?
@@ -29,7 +29,7 @@ final class SwiftAsyncClosureStorage {
             else {
                 throw ABIInvocationError.unexpectedNilResult(expected: "an async Swift closure")
             }
-            entry = try prepared ?? SwiftAsyncEntry(descriptor: descriptor)
+            entry = try prepared ?? RuntimeSwiftAsyncEntry(descriptor: descriptor)
             image = try prepared == nil ? runtimeImplementationImage(containing: descriptor) : nil
         } catch {
             withExtendedLifetime(owner) {
@@ -152,15 +152,15 @@ func retainedValue<Body>(_ operation: Body) -> ABISwiftClosureValue {
 }
 
 final class SwiftAsyncClosureContext {
-    let entry: SwiftAsyncClosureCallbackOwner
+    let entry: RuntimeSwiftAsyncClosureCallbackOwner
     let body: SwiftAsyncClosureBody
     var handle: OpaquePointer { entry.handle }
-    init(interface: SwiftAsyncCallInterface, body: SwiftAsyncClosureBody) throws {
+    init(interface: RuntimeSwiftAsyncCallInterface, body: SwiftAsyncClosureBody) throws {
         entry = try interface.closureEntry()
         self.body = body
     }
 
-    init(entry: SwiftAsyncClosureCallbackOwner, body: SwiftAsyncClosureBody) {
+    init(entry: RuntimeSwiftAsyncClosureCallbackOwner, body: SwiftAsyncClosureBody) {
         self.entry = entry
         self.body = body
     }
@@ -191,20 +191,8 @@ final class SwiftAsyncClosureContext {
     }
 }
 
-final class SwiftAsyncClosureCallbackOwner: Sendable {
-    let runtime: RuntimeSwiftAsyncClosureCallbackOwner
-    var handle: OpaquePointer { runtime.handle }
-    let entry: SwiftAsyncEntry
-    init(_ runtime: RuntimeSwiftAsyncClosureCallbackOwner) {
-        self.runtime = runtime
-        entry = SwiftAsyncEntry(runtime.entry)
-    }
-    convenience init(handle: OpaquePointer) throws {
-        self.init(
-            try RuntimeSwiftAsyncClosureCallbackOwner(handle: handle)
-        )
-    }
-    convenience init(interface: SwiftAsyncCallInterface) throws {
+extension RuntimeSwiftAsyncCallInterface {
+    func closureEntry() throws -> RuntimeSwiftAsyncClosureCallbackOwner {
         var functions = ABISwiftAsyncClosureCallbackFunctions()
         functions.usesNativeContext = true
         functions.createBody = { context, arguments, result, error, didThrow in
@@ -239,9 +227,7 @@ final class SwiftAsyncClosureCallbackOwner: Sendable {
                 .takeUnretainedValue().body.callbackFactory
             return factory.map { Unmanaged.passRetained($0).toOpaque() }
         }
-        self.init(
-            try interface.runtime.closureEntry(functions: functions)
-        )
+        return try closureEntry(functions: functions)
     }
 }
 
@@ -258,7 +244,7 @@ extension NativeSwiftClosure {
                 codeLifetime: host.codeLifetime
             )
         }
-        guard case .asynchronous(let interface, let isolation) = plan.transport,
+        guard case .asynchronous(let interface) = plan.transport,
             case .asynchronous(let original, let prepared) = try call.resolved(
                 asynchronous: asynchronous
             )
@@ -298,7 +284,7 @@ extension NativeSwiftClosure {
         let callback = try SwiftAsyncClosureContext(
             interface: interface,
             body: SwiftAsyncClosureBody(
-                inheritsCallerIsolation: isolation,
+                inheritsCallerIsolation: interface.inheritsCallerIsolation,
                 retainingCode: (original.codeOwner, owner),
                 codeLifetime: original.codeLifetime,
                 initializeResult: swiftResultInitializer(
@@ -508,7 +494,7 @@ extension NativeSwiftClosure {
         typealias NativePreparationResult = (
             discriminator: UInt16,
             call: SwiftAsyncCall,
-            entry: SwiftAsyncClosureCallbackOwner,
+            entry: RuntimeSwiftAsyncClosureCallbackOwner,
             callback: CallbackPreparation
         )
         let prepareNative: @Sendable () throws -> NativePreparationResult = {
@@ -557,9 +543,9 @@ extension NativeSwiftClosure {
             inheritsCallerIsolation: signature.inheritsCallerIsolation,
             closure: generic
         )
-        let interface: SwiftAsyncCallInterface
+        let interface: RuntimeSwiftAsyncCallInterface
         if let generic {
-            guard case .asynchronous(let original, _) = generic.transport else {
+            guard case .asynchronous(let original) = generic.transport else {
                 preconditionFailure("The prepared closure effects must agree.")
             }
             interface = original
@@ -575,10 +561,10 @@ extension NativeSwiftClosure {
             else {
                 throw ABIInvocationError.unexpectedNilResult(expected: "an async Swift closure")
             }
-            return try SwiftAsyncEntry(descriptor: descriptor)
+            return try RuntimeSwiftAsyncEntry(descriptor: descriptor)
         }
         let nativeCodeOwner = try nativeEntry.map {
-            try SwiftImplementation(function: $0.function, retaining: nil)
+            try RuntimeImplementation(function: $0.function, retaining: nil)
         }
         let forwardingEntry = try prepared.interface.closureEntry()
         let makeValue:
@@ -651,9 +637,9 @@ extension NativeSwiftClosure {
                     )
                 )
             }
-        let pointer = try CValueType(scalar: ABIValuePointer)
+        let pointer = try RuntimeValueType(scalar: ABIValuePointer)
         return SwiftClosureCodec(
-            type: try CValueType(fields: [pointer, pointer]),
+            type: try RuntimeValueType(fields: [pointer, pointer]),
             nativePlan: generic,
             encoding: { value, owner in
                 try (value as! Self).encodeClosureResult(generic: generic, retainingCode: owner)
@@ -708,7 +694,7 @@ extension NativeSwiftClosure {
                                     )
                                 }
                                 return (
-                                    try SwiftAsyncEntry(descriptor: descriptor),
+                                    try RuntimeSwiftAsyncEntry(descriptor: descriptor),
                                     try runtimeImplementationImage(containing: descriptor)
                                 )
                             }

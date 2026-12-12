@@ -309,8 +309,10 @@ struct SwiftIndirectValueTests {
 
 #if DEBUG
     @Test func explicitlyIndirectStorageCannotEnterTheCABI() throws {
-        let indirect = try CValueType(indirectSwiftSize: MemoryLayout<IndirectRecord>.size,
-                                      alignment: MemoryLayout<IndirectRecord>.alignment)
+        let indirect = try RuntimeValueType(
+            indirectSwiftSize: MemoryLayout<IndirectRecord>.size,
+            alignment: MemoryLayout<IndirectRecord>.alignment
+        )
         #expect(ABISwiftValueIsIndirect(indirect.handle))
         var error: OpaquePointer?
         let cCall = ABICreateCCallInterface(indirect.handle, nil, 0, &error)

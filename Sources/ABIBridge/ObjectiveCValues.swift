@@ -12,7 +12,7 @@ struct ObjCValueCodec<Value>: Sendable {
     let alignment: Int
     private let pointerType: (any NativePointerValue.Type)?
     private let signedBoolean: Bool
-    private let aggregateType: CValueType?
+    private let aggregateType: RuntimeValueType?
 
     init(anonymousParameter type: Value.Type) throws {
         let base = (Value.self as? any NativeOptionalValue.Type)?.wrappedType ?? Value.self
@@ -72,7 +72,7 @@ struct ObjCValueCodec<Value>: Sendable {
         let baseType = (Value.self as? any NativeOptionalValue.Type)?.wrappedType ?? Value.self
         pointerType = baseType as? any NativePointerValue.Type
         if case .struct = type {
-            aggregateType = try CValueType(adopting: objcValueType(type))
+            aggregateType = try RuntimeValueType(adopting: objcValueType(type))
         } else {
             aggregateType = nil
         }
@@ -118,13 +118,13 @@ struct ObjCValueCodec<Value>: Sendable {
         }
     }
 
-    func cType() throws -> CValueType {
+    func cType() throws -> RuntimeValueType {
         if let aggregateType { return aggregateType }
         return switch kind {
         case .object, .classObject, .pointer, .block:
-            try CValueType(scalar: ABIValuePointer)
+            try RuntimeValueType(scalar: ABIValuePointer)
         case .boolean:
-            try CValueType(scalar: signedBoolean ? ABIValueInt8 : ABIValueUInt8)
+            try RuntimeValueType(scalar: signedBoolean ? ABIValueInt8 : ABIValueUInt8)
         case .void, .bytes:
             try CValueCodec<Value>().type
         }

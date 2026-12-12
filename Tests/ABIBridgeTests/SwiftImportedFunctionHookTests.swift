@@ -63,7 +63,7 @@ struct SwiftImportedFunctionHookTests {
             context.release(); throw consumeRuntimeCallFailure(failure)
         }
         defer { ABIReleaseSwiftAsyncClosureCallback(callback) }
-        let entry = try SwiftAsyncEntry(
+        let entry = try RuntimeSwiftAsyncEntry(
             descriptor: #require(
                 ABISwiftAsyncClosureCallbackDescriptor(callback)
             )

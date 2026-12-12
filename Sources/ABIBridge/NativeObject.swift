@@ -445,7 +445,7 @@ struct ObjCMethodSignature<Result, each Argument>: Sendable {
     let arguments: (repeat ObjCValueCodec<each Argument>)
     let result: ObjCValueCodec<Result>
     private let storageLayout: NativeCallStorageLayout
-    let variadicInterface: CCallInterface?
+    let variadicInterface: RuntimeCCallInterface?
     /// Whether the native method has a trailing `NSError **` parameter that
     /// the Swift arguments omit.
     let hasErrorSlot: Bool
@@ -498,13 +498,14 @@ struct ObjCMethodSignature<Result, each Argument>: Sendable {
         } catch let ABIResolutionError.signatureMismatch(mismatch) {
             throw ABIResolutionError.signatureMismatch(mismatch.inContext(declaration, at: .result))
         }
-        let variadicInterface: CCallInterface?
+        let variadicInterface: RuntimeCCallInterface?
         if let variadicFrom {
             var parameters = [
-                try CValueType(scalar: ABIValuePointer), try CValueType(scalar: ABIValuePointer),
+                try RuntimeValueType(scalar: ABIValuePointer),
+                try RuntimeValueType(scalar: ABIValuePointer),
             ]
             for codec in repeat each arguments { parameters.append(try codec.cType()) }
-            variadicInterface = try CCallInterface(
+            variadicInterface = try RuntimeCCallInterface.cached(
                 result: result.cType(),
                 parameters: parameters,
                 fixedParameterCount: variadicFrom + 2
@@ -529,14 +530,15 @@ struct ObjCMethodSignature<Result, each Argument>: Sendable {
         hasErrorSlot = errorSlot
     }
 
-    func callInterface() throws -> CCallInterface {
+    func callInterface() throws -> RuntimeCCallInterface {
         if let variadicInterface { return variadicInterface }
         var parameters = [
-            try CValueType(scalar: ABIValuePointer), try CValueType(scalar: ABIValuePointer),
+            try RuntimeValueType(scalar: ABIValuePointer),
+            try RuntimeValueType(scalar: ABIValuePointer),
         ]
         for codec in repeat each arguments { parameters.append(try codec.cType()) }
-        if hasErrorSlot { parameters.append(try CValueType(scalar: ABIValuePointer)) }
-        return try CCallInterface(result: result.cType(), parameters: parameters)
+        if hasErrorSlot { parameters.append(try RuntimeValueType(scalar: ABIValuePointer)) }
+        return try RuntimeCCallInterface.cached(result: result.cType(), parameters: parameters)
     }
 
     /// - Parameter errorSlot: The `NSError **` argument, for a signature with an error slot.

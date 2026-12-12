@@ -11,13 +11,13 @@ import ObjectiveC
 public struct NativeObjCImplementation<Result, each Argument> {
     private let binding: ObjCInvocationBinding
     private let signature: ObjCCallSignature<Result, repeat each Argument>
-    private let interface: CCallInterface
+    private let interface: RuntimeCCallInterface
     private let codeOwner: Any?
 
     init(
         binding: ObjCInvocationBinding,
         signature: ObjCCallSignature<Result, repeat each Argument>,
-        interface: CCallInterface,
+        interface: RuntimeCCallInterface,
         retaining owner: Any?
     ) {
         self.binding = binding
@@ -185,7 +185,10 @@ extension ABIRuntime {
         retaining owner: Any? = nil
     ) throws -> NativeObjCImplementation<Result, repeat each Argument> {
         let prepared:
-            (ObjCInvocationPlan, ObjCCallSignature<Result, repeat each Argument>, CCallInterface) =
+            (
+                ObjCInvocationPlan, ObjCCallSignature<Result, repeat each Argument>,
+                RuntimeCCallInterface
+            ) =
                 try prepareObjCImplementation(
                     request.declaration.query,
                     on: type,
@@ -225,7 +228,10 @@ extension ABIRuntime {
     ) async throws -> NativeObjCImplementation<Result, repeat each Argument> {
         let query = request.declaration.query
         let prepared:
-            (ObjCInvocationPlan, ObjCCallSignature<Result, repeat each Argument>, CCallInterface) =
+            (
+                ObjCInvocationPlan, ObjCCallSignature<Result, repeat each Argument>,
+                RuntimeCCallInterface
+            ) =
                 try await NativePreparation.run {
                     try self.prepareObjCImplementation(query, on: type, classMethod: classMethod)
                 }
@@ -242,7 +248,7 @@ extension ABIRuntime {
         on type: AnyClass,
         classMethod: Bool
     ) throws -> (
-        ObjCInvocationPlan, ObjCCallSignature<Result, repeat each Argument>, CCallInterface
+        ObjCInvocationPlan, ObjCCallSignature<Result, repeat each Argument>, RuntimeCCallInterface
     ) {
         let selector = query.selector
         let options = query.options

@@ -2,24 +2,10 @@ import ABIBridgeRuntime
 import ABIBridgeCore
 import ABIBridgeCore.Backend
 
-// The backend owns all types and permits concurrent use of a prepared interface.
-// Each invocation supplies independent argument and result storage.
-final class CCallInterface: Sendable {
-    let runtime: RuntimeCCallInterface
-    var handle: OpaquePointer { runtime.handle }
-    init(result: CValueType, parameters: [CValueType], fixedParameterCount: Int? = nil) throws {
-        runtime = try RuntimeCCallInterface.cached(
-            result: result.runtime,
-            parameters: parameters.map(\.runtime),
-            fixedParameterCount: fixedParameterCount
-        )
-    }
-}
-
 // Shares the typed marshalling path between free functions and bound methods.
 // Hidden pointers are ABI-supplied arguments such as this and an adapter target.
 struct CFunctionCall<Result, each Argument>: Sendable {
-    private let interface: CCallInterface
+    private let interface: RuntimeCCallInterface
     private let arguments: [CArgumentCodec]
     private let result: CValueCodec<Result>
     private let hiddenPointerCount: Int
@@ -30,10 +16,10 @@ struct CFunctionCall<Result, each Argument>: Sendable {
         var arguments: [CArgumentCodec] = []
         for type in repeat (each Argument).self { arguments.append(try CArgumentCodec(type)) }
         let result = try CValueCodec<Result>()
-        var types: [CValueType] = []
+        var types: [RuntimeValueType] = []
         if hiddenPointerCount > 0 {
             types = Array(
-                repeating: try CValueType(scalar: ABIValuePointer),
+                repeating: try RuntimeValueType(scalar: ABIValuePointer),
                 count: hiddenPointerCount
             )
         }
@@ -50,7 +36,7 @@ struct CFunctionCall<Result, each Argument>: Sendable {
                 )
             )
         }
-        interface = try CCallInterface(
+        interface = try RuntimeCCallInterface.cached(
             result: result.type,
             parameters: types,
             fixedParameterCount: variadicFrom.map { $0 + hiddenPointerCount }

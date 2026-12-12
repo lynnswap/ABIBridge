@@ -2274,8 +2274,8 @@ struct NativeSwiftClosureTests {
             }
         }
         for size in 1...80 {
-            let interface = try SwiftCallInterface.cached(
-                result: CValueType(indirectSwiftSize: size, alignment: 1),
+            let interface = try RuntimeSwiftCallInterface.cached(
+                result: RuntimeValueType(indirectSwiftSize: size, alignment: 1),
                 parameters: []
             )
             _ = try interface.closureEntry()
@@ -2287,38 +2287,40 @@ struct NativeSwiftClosureTests {
     }
 
     @Test func cachedInterfacesPreserveIndirectionErrorsAndLiveHandlesAfterEviction() throws {
-        let word = try CValueType(scalar: ABIValueInt64)
-        let direct = try SwiftCallInterface.cached(result: word, parameters: [word])
-        let indirect = try CValueType(indirectSwiftSize: 8, alignment: 8)
+        let word = try RuntimeValueType(scalar: ABIValueInt64)
+        let direct = try RuntimeSwiftCallInterface.cached(result: word, parameters: [word])
+        let entry = try direct.closureEntry()
+        let indirect = try RuntimeValueType(indirectSwiftSize: 8, alignment: 8)
         #expect(
-            try SwiftCallInterface.cached(result: indirect, parameters: [word]).runtime
-                !== direct.runtime
+            try RuntimeSwiftCallInterface.cached(result: indirect, parameters: [word])
+                !== direct
         )
         #expect(
-            try SwiftCallInterface.cached(result: word, parameters: [indirect]).runtime
-                !== direct.runtime
+            try RuntimeSwiftCallInterface.cached(result: word, parameters: [indirect])
+                !== direct
         )
-        let typed = try SwiftCallInterface.cached(
+        let typed = try RuntimeSwiftCallInterface.cached(
             result: word,
             parameters: [word],
-            errorPlan: SwiftErrorPlan.make(ScalarFailure.self)
+            errorPlan: SwiftErrorPlan.make(ScalarFailure.self)?.convention
         )
-        let untyped = try SwiftCallInterface.cached(
+        let untyped = try RuntimeSwiftCallInterface.cached(
             result: word,
             parameters: [word],
-            errorPlan: SwiftErrorPlan.make((any Error).self)
+            errorPlan: SwiftErrorPlan.make((any Error).self)?.convention
         )
         #expect(
-            typed.runtime !== untyped.runtime && typed.runtime !== direct.runtime
-                && untyped.runtime !== direct.runtime
+            typed !== untyped && typed !== direct
+                && untyped !== direct
         )
         let callback = try NativeSwiftClosure { (value: Int64) in value + 1 }
         for size in 1...80 {
-            _ = try SwiftCallInterface.cached(
-                result: CValueType(indirectSwiftSize: size, alignment: 1),
+            _ = try RuntimeSwiftCallInterface.cached(
+                result: RuntimeValueType(indirectSwiftSize: size, alignment: 1),
                 parameters: []
             )
         }
+        #expect(try direct.closureEntry() === entry)
         #expect(try unsafe callback.unsafeInvoke(41) == 42)
         let repeated = try NativeSwiftClosure { (value: Int64) in value + 2 }
         #expect(try unsafe repeated.unsafeInvoke(40) == 42)

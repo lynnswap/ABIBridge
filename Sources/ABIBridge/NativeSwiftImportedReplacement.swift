@@ -27,7 +27,7 @@ public final class NativeSwiftImportedReplacement<Implementation> {
     }
     private let storage: SwiftReplacementStorage
     private let originals: [Implementation?]
-    init(storage: SwiftReplacementStorage, capture: (SwiftImplementation) -> Implementation) {
+    init(storage: SwiftReplacementStorage, capture: (RuntimeImplementation) -> Implementation) {
         self.storage = storage
         originals = storage.snapshots().map { $0.original.map(capture) }
     }

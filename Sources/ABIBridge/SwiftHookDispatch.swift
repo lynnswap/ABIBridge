@@ -82,7 +82,7 @@ private final class SwiftHookExecution: @unchecked Sendable {
             return try invoke(count - 1, arguments: arguments, recovery: recovery)
         }
         let recovery = SwiftHookRecoveryScope(
-            protectsOwnership: signature.errorPlan == nil || signature.errorPlan!.isTyped
+            protectsOwnership: signature.errorPlan?.convention.isTyped ?? true
         )
         for value in arguments {
             if let owner = value.runtimeValueOwner { recovery.retainInput(owner) }
@@ -138,7 +138,7 @@ private final class SwiftHookExecution: @unchecked Sendable {
         let arguments = try signature.receivingForwardedArguments(arguments)
         let handler = handlers[count - 1]
         let recovery = SwiftHookRecoveryScope(
-            protectsOwnership: signature.errorPlan == nil || signature.errorPlan!.isTyped
+            protectsOwnership: signature.errorPlan?.convention.isTyped ?? true
         )
         for value in arguments {
             if let owner = value.runtimeValueOwner { recovery.retainInput(owner) }
@@ -223,8 +223,12 @@ final class SwiftHookDispatcher: Sendable {
         } catch let completed as SwiftHookCompletedResultError {
             if let nativeError = completed.nativeError, let errorPlan = selected.errorPlan {
                 var error: OpaquePointer?
-                if ABISwiftIncomingSetError(call, nativeError.address, errorPlan.type.size, &error)
-                {
+                if ABISwiftIncomingSetError(
+                    call,
+                    nativeError.address,
+                    errorPlan.convention.type.size,
+                    &error
+                ) {
                     nativeError.relinquishValue()
                 } else {
                     snapshot.last?.failure(consumeRuntimeCallFailure(error))
@@ -307,7 +311,7 @@ private final class SwiftHookAsyncBody: @unchecked Sendable {
                 if ABISwiftIncomingSetError(
                     call,
                     nativeError.address,
-                    errorPlan.type.size,
+                    errorPlan.convention.type.size,
                     &failure
                 ) {
                     nativeError.relinquishValue()
@@ -330,7 +334,7 @@ private final class SwiftHookAsyncBody: @unchecked Sendable {
 final class SwiftGeneratedCallback: @unchecked Sendable {
     let handle: OpaquePointer
     private let asynchronous: Bool
-    private let original: SwiftImplementation
+    private let original: RuntimeImplementation
     var function: ABIUnmanagedFunction {
         asynchronous
             ? ABISwiftAsyncHookCallbackFunction(handle)! : ABISwiftCallbackFunction(handle)!
@@ -340,7 +344,7 @@ final class SwiftGeneratedCallback: @unchecked Sendable {
     }
     init(
         dispatcher: SwiftHookDispatcher,
-        original: SwiftImplementation,
+        original: RuntimeImplementation,
         contextSize: UInt32? = nil
     ) throws {
         self.original = original
@@ -382,7 +386,7 @@ final class SwiftGeneratedCallback: @unchecked Sendable {
                 functions,
                 context.toOpaque(),
                 owner.toOpaque(),
-                { Unmanaged<SwiftImplementation>.fromOpaque($0!).release() },
+                { Unmanaged<RuntimeImplementation>.fromOpaque($0!).release() },
                 &error
             )
         else {

@@ -59,7 +59,10 @@ extension SwiftValueSchema {
 /// and hashes it so. A tuple result keeps its elements as separate SIL
 /// results, which share one return buffer when they are that large, so an
 /// element is hashed by its type unless it is formally indirect.
-func swiftClosureHashesIndirectly(_ layout: CValueType, at position: SwiftValuePosition) -> Bool {
+func swiftClosureHashesIndirectly(
+    _ layout: RuntimeValueType,
+    at position: SwiftValuePosition
+) -> Bool {
     withExtendedLifetime(layout) {
         position == .nested
             ? ABISwiftValueIsAddressOnly(layout.handle) : ABISwiftValueIsIndirect(layout.handle)
@@ -79,10 +82,10 @@ func swiftClosureTypeHash(_ type: Any.Type) throws -> String {
     if let optional = type as? any NativeOptionalValue.Type {
         let wrapped = optional.wrappedType
         // An Optional of a class-based value or a metatype hashes as the value.
-        if let existential = SwiftExistentialRepresentation(wrapped) {
+        if let existential = RuntimeExistentialRepresentation(wrapped) {
             return existential.closureAuthType(optional: true)
         }
-        if let metatype = SwiftMetatypeMetadata(wrapped) {
+        if let metatype = RuntimeMetatypeMetadata(wrapped) {
             return metatype.isExistential ? "Optional<-metatype>" : "-metatype"
         }
         if wrapped is AnyClass || wrapped == AnyObject.self { return "-class" }
@@ -95,12 +98,12 @@ func swiftClosureTypeHash(_ type: Any.Type) throws -> String {
         )
     }
     if type is AnyClass || type == AnyObject.self { return "-class" }
-    if SwiftMetatypeMetadata(type) != nil { return "-metatype" }
-    if let existential = SwiftExistentialRepresentation(type) {
+    if RuntimeMetatypeMetadata(type) != nil { return "-metatype" }
+    if let existential = RuntimeExistentialRepresentation(type) {
         return existential.closureAuthType(optional: false)
     }
     // A tuple within an Optional is hashed opaquely; parameters expand tuples.
-    if SwiftTupleMetadata(type) != nil { return "-" }
+    if RuntimeTupleMetadata(type) != nil { return "-" }
     guard var name = _mangledTypeName(type) else {
         throw ABIResolutionError.metadataUnavailable(
             "No Swift closure type identity for \(String(reflecting: type))."
@@ -232,7 +235,7 @@ func swiftClosureAuthTypes(_ type: Any.Type, position: SwiftValuePosition) throw
         if convention.convention == .inoutValue { return ["-indirect"] }
         return try swiftClosureAuthTypes(convention.wrappedType, position: position)
     }
-    if let tuple = SwiftTupleMetadata(type) {
+    if let tuple = RuntimeTupleMetadata(type) {
         return try tuple.elements.flatMap {
             try swiftClosureAuthTypes($0.type, position: position.tupleElement)
         }
@@ -338,7 +341,7 @@ func swiftRetainingAsynchronousClosureArgument<Value>(
     if let convention = value as? any SwiftConventionArgument {
         return try convention.retainingAsynchronousClosureArgument() as! Value
     }
-    guard let tuple = SwiftTupleMetadata(Value.self) else { return value }
+    guard let tuple = RuntimeTupleMetadata(Value.self) else { return value }
     var retained = value
     try withUnsafeMutablePointer(to: &retained) { pointer in
         let address = UnsafeMutableRawPointer(pointer)
@@ -400,7 +403,7 @@ extension SwiftClosureCodec {
 }
 
 struct SwiftClosureCodec: Sendable {
-    let type: CValueType
+    let type: RuntimeValueType
     let nativePlan: SwiftGenericClosurePlan?
     let encodeValue: (@Sendable (Any, Any?) throws -> NativeValueStorage)?
     let borrowValue: (@Sendable (SwiftValueBorrow, SwiftValueCodeLifetime?) -> Any)?
@@ -409,7 +412,7 @@ struct SwiftClosureCodec: Sendable {
         @Sendable (ABISwiftClosureValue, Any?, Bool, SwiftValueCodeLifetime?) throws -> Any
 
     init(
-        type: CValueType,
+        type: RuntimeValueType,
         nativePlan: SwiftGenericClosurePlan? = nil,
         encoding encodeValue: (@Sendable (Any, Any?) throws -> NativeValueStorage)? = nil,
         borrowing borrowValue: (@Sendable (SwiftValueBorrow, SwiftValueCodeLifetime?) -> Any)? =
@@ -432,7 +435,7 @@ final class SwiftClosureStorage {
     let value: ABISwiftClosureValue
     private let ownsContext: Bool
     let callbackFactory: SwiftClosureBodyFactory?
-    let implementation: SwiftImplementation
+    let implementation: RuntimeImplementation
     let codeOwner: Any?
     let codeLifetime: SwiftValueCodeLifetime?
 
@@ -443,7 +446,7 @@ final class SwiftClosureStorage {
         retaining owner: Any?,
         codeLifetime: SwiftValueCodeLifetime? = nil,
         ownsContext: Bool = true,
-        implementation prepared: SwiftImplementation? = nil
+        implementation prepared: RuntimeImplementation? = nil
     ) throws {
         self.ownsContext = ownsContext
         do {
@@ -451,7 +454,8 @@ final class SwiftClosureStorage {
             else {
                 throw ABIInvocationError.unexpectedNilResult(expected: "a Swift closure")
             }
-            implementation = try prepared ?? SwiftImplementation(function: function, retaining: nil)
+            implementation =
+                try prepared ?? RuntimeImplementation(function: function, retaining: nil)
         } catch {
             withExtendedLifetime(owner) {
                 if ownsContext { ABIReleaseSwiftClosureContext(value.context) }
@@ -544,8 +548,8 @@ final class SwiftClosureStorage {
 // function pairs and uses the caller's ownership and lifetime guarantees.
 final class SwiftNativeClosureAdapter: Sendable {
     private enum Entry: Sendable {
-        case synchronous(SwiftClosureCallbackOwner)
-        case asynchronous(SwiftAsyncClosureCallbackOwner)
+        case synchronous(RuntimeSwiftClosureCallbackOwner)
+        case asynchronous(RuntimeSwiftAsyncClosureCallbackOwner)
     }
     private struct Field: Sendable {
         let offset: Int
@@ -569,7 +573,7 @@ final class SwiftNativeClosureAdapter: Sendable {
             constants = SwiftValueConstants(metadata)
             func leaves(_ type: Any.Type, at offset: Int) -> [SwiftTupleValuePlan.NativeProjection]
             {
-                if let tuple = SwiftTupleMetadata(type) {
+                if let tuple = RuntimeTupleMetadata(type) {
                     return tuple.elements.flatMap { leaves($0.type, at: offset + $0.offset) }
                 }
                 let layout = ABISwiftGetValueLayout(unsafeBitCast(type, to: UnsafeRawPointer.self))
@@ -765,8 +769,8 @@ final class SwiftNativeClosureAdapter: Sendable {
             else {
                 throw consumeRuntimeCallFailure(failure, domain: "ABIBridge.SwiftClosure")
             }
-            entry = .synchronous(try SwiftClosureCallbackOwner(handle: handle))
-        case .asynchronous(let interface, _):
+            entry = .synchronous(try RuntimeSwiftClosureCallbackOwner(handle: handle))
+        case .asynchronous(let interface):
             var functions = ABISwiftAsyncClosureCallbackFunctions()
             functions.usesNativeContext = true
             functions.createBody = { context, arguments, result, error, didThrow in
@@ -821,7 +825,7 @@ final class SwiftNativeClosureAdapter: Sendable {
             else {
                 throw consumeRuntimeCallFailure(failure, domain: "ABIBridge.SwiftAsyncClosure")
             }
-            entry = .asynchronous(try SwiftAsyncClosureCallbackOwner(handle: handle))
+            entry = .asynchronous(try RuntimeSwiftAsyncClosureCallbackOwner(handle: handle))
         }
     }
 
@@ -865,7 +869,9 @@ final class SwiftNativeClosureAdapter: Sendable {
     }
 
     private var inheritsCallerIsolation: Bool {
-        if case .asynchronous(_, let isolation) = target.transport { return isolation }
+        if case .asynchronous(let interface) = target.transport {
+            return interface.inheritsCallerIsolation
+        }
         return false
     }
 
@@ -1181,7 +1187,7 @@ final class SwiftNativeClosureAdapter: Sendable {
         result output: UnsafeMutableRawPointer,
         error: UnsafeMutableRawPointer?
     ) async -> Bool {
-        guard case .asynchronous(let interface, _) = source.transport else {
+        guard case .asynchronous(let interface) = source.transport else {
             preconditionFailure("A native reabstraction preserves its asynchronous convention.")
         }
         let arguments = convertArguments(arguments, context: context)

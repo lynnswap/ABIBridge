@@ -9,7 +9,7 @@ struct SwiftReceiverPlan: Sendable {
     /// The schema with which `self` passes, which the declaration can decide
     /// instead of the host type.
     let schema: SwiftValueSchema
-    var type: CValueType { schema.type }
+    var type: RuntimeValueType { schema.type }
     /// The host type that represents `self`.
     var representation: ObjectIdentifier { ObjectIdentifier(conversion.host) }
     let mode: SwiftReceiverMode
@@ -75,7 +75,7 @@ struct SwiftReceiverPlan: Sendable {
         }
     }
 
-    var trailingType: CValueType? { mode == .value ? type : nil }
+    var trailingType: RuntimeValueType? { mode == .value ? type : nil }
 
     /// Requires that `replacement`, the receiver of another declaration,
     /// receives `self` as this one does: in the same mode and ownership, and
@@ -182,7 +182,7 @@ struct SwiftReceiverPlan: Sendable {
         if !(isMutating && mode == .address),
             let expected = metadata as? AnyClass, let objectType = actual.metadata as? AnyClass
         {
-            guard SwiftObjectType(objectType)?.isSubclass(of: expected) == true else {
+            guard RuntimeObjectType(objectType)?.isSubclass(of: expected) == true else {
                 throw ABIInvocationError.incompatibleValue(expected: String(reflecting: metadata), actual: actual.name)
             }
         } else if actual.metadata != metadata {
@@ -225,7 +225,7 @@ struct SwiftReceiverPlan: Sendable {
         // Explicit pointer/AnyObject adapters need this runtime class check.
         if let expectedClass {
             let object = Unmanaged<AnyObject>.fromOpaque(pointer).takeUnretainedValue()
-            guard SwiftObjectType(Swift.type(of: object))?.isSubclass(of: expectedClass) == true
+            guard RuntimeObjectType(Swift.type(of: object))?.isSubclass(of: expectedClass) == true
             else {
                 throw ABIInvocationError.incompatibleValue(
                     expected: String(reflecting: expectedClass), actual: String(reflecting: Swift.type(of: object))

@@ -41,15 +41,15 @@ final class SwiftThrowingClosureBody {
 // The entry contains only ABI/code preparation. Native ARC owns each body's
 // context separately, so caching or evicting an entry cannot retain captures.
 final class SwiftClosureContext {
-    let entry: SwiftClosureCallbackOwner
+    let entry: RuntimeSwiftClosureCallbackOwner
     let body: SwiftThrowingClosureBody
     var function: ABIUnmanagedFunction { entry.function }
-    init(interface: SwiftCallInterface, body: SwiftThrowingClosureBody) throws {
+    init(interface: RuntimeSwiftCallInterface, body: SwiftThrowingClosureBody) throws {
         entry = try interface.closureEntry()
         self.body = body
     }
 
-    init(entry: SwiftClosureCallbackOwner, body: SwiftThrowingClosureBody) {
+    init(entry: RuntimeSwiftClosureCallbackOwner, body: SwiftThrowingClosureBody) {
         self.entry = entry
         self.body = body
     }
@@ -77,8 +77,8 @@ final class SwiftClosureContext {
     }
 }
 
-extension SwiftClosureCallbackOwner {
-    convenience init(interface: SwiftCallInterface) throws {
+extension RuntimeSwiftCallInterface {
+    func closureEntry() throws -> RuntimeSwiftClosureCallbackOwner {
         var functions = ABISwiftThrowingClosureCallbackFunctions()
         functions.usesNativeContext = true
         functions.invoke = { context, arguments, result, error in
@@ -107,9 +107,7 @@ extension SwiftClosureCallbackOwner {
                 .body.callbackFactory
             return factory.map { Unmanaged.passRetained($0).toOpaque() }
         }
-        self.init(
-            try interface.runtime.closureEntry(functions: functions)
-        )
+        return try closureEntry(functions: functions)
     }
 }
 
@@ -232,7 +230,7 @@ extension SwiftClosureBodyFactory {
                 retaining: context,
                 codeLifetime: codeLifetime
             )
-        case .asynchronous(let interface, _):
+        case .asynchronous(let interface):
             let context = try SwiftAsyncClosureContext(
                 interface: interface,
                 body: asynchronous(plan: plan, retainingCode: owner)
