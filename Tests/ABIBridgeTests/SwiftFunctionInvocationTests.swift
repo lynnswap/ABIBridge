@@ -451,9 +451,21 @@ struct SwiftFunctionInvocationTests {
                 )
             )
         )
+        let add = try await ABIRuntime.shared.resolve(
+            .swift(
+                .function(
+                    "ABIBridgeTests.swiftABIAllUnnamed(_:_:)",
+                    as: ((Int64, Int64) -> Int64).self
+                )
+            )
+        )
         try await withThrowingTaskGroup(of: String.self) { group in
             for index in 0..<16 {
-                group.addTask { try unsafe function.unsafeInvoke(String(index)) }
+                group.addTask {
+                    let value = try unsafe add.unsafeInvoke(Int64(index), 7)
+                    #expect(value == Int64(index) + 7)
+                    return try unsafe function.unsafeInvoke(String(index))
+                }
             }
             var results: Set<String> = []
             for try await result in group { results.insert(result) }

@@ -9,6 +9,7 @@ final class SwiftCall: Sendable {
     let errorPlan: SwiftErrorPlan?
     let values: SwiftCallValues
     private let hasTrailingValue: Bool
+    private let scalarStorage: NativeCallStorageLayout?
     let generic: SwiftGenericCallPlan?
     let closure: SwiftGenericClosurePlan?
     let parameters: SwiftGenericParameters
@@ -79,7 +80,21 @@ final class SwiftCall: Sendable {
             )
         }
         hasTrailingValue = trailingType != nil
-
+        if trailingType == nil, errorPlan == nil, closure == nil,
+            generic?.binding.declaration.parameters.isEmpty != false,
+            generic?.metadata.count ?? 0 == 0, !parameters.needsEncoding,
+            values.result.conversion.isPlainScalar,
+            values.arguments.allSatisfy({
+                $0.convention == .borrowing && $0.conversion.isPlainScalar
+            })
+        {
+            scalarStorage = try NativeCallStorageLayout(
+                result: (values.result.type.size, values.result.type.alignment),
+                parameters: logical.map { ($0.size, $0.alignment) }
+            )
+        } else {
+            scalarStorage = nil
+        }
     }
 
     @unsafe func unsafeInvoke<Result, each Argument>(
@@ -90,6 +105,50 @@ final class SwiftCall: Sendable {
         _ values: repeat each Argument
     ) throws -> Result {
         try self.values.requireIndependentResult()
+        // Receivers and calls inside callbacks can carry image leases into another
+        // lifetime even when all explicit arguments are plain bytes.
+        if let scalarStorage, receiverStorage == nil, SwiftValueCodeLifetime.current == nil {
+            return try withExtendedLifetime((owner, codeOwner)) {
+                try unsafe entry.withFunction { function in
+                    try scalarStorage.withStorage { addresses, output in
+                        var index = 0
+                        for value in repeat each values {
+                            withUnsafeBytes(of: value) { bytes in
+                                if let source = bytes.baseAddress {
+                                    addresses[index]!.copyMemory(
+                                        from: source,
+                                        byteCount: bytes.count
+                                    )
+                                }
+                            }
+                            index += 1
+                        }
+                        var failure: OpaquePointer?
+                        guard
+                            ABIUnsafeInvokeSwiftCallInterface(
+                                interface.handle,
+                                function,
+                                output,
+                                addresses.baseAddress,
+                                context,
+                                &failure
+                            )
+                        else {
+                            throw consumeRuntimeCallFailure(
+                                failure,
+                                domain: "ABIBridge.SwiftInvocation"
+                            )
+                        }
+                        didInvoke?()
+                        return try self.values.decode(
+                            NativeValueStorage(borrowing: output, owner: self),
+                            retaining: owner,
+                            retainingCode: codeOwner
+                        )
+                    }
+                }
+            }
+        }
         return try unsafe invoke(entry: entry, context: context, trailingValue: trailingValue, receiverStorage: receiverStorage,
             retaining: owner, retainingCode: codeOwner, didInvoke: didInvoke, repeat each values) { output, owner, codeOwner in
             try self.values.decode(output, retaining: owner, retainingCode: codeOwner)
