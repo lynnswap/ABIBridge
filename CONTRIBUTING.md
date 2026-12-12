@@ -212,7 +212,7 @@ bash scripts/build-device-validation.sh arm64e \
   DEVELOPMENT_TEAM=YOUR_TEAM_ID -allowProvisioningUpdates
 ```
 
-The helper accepts `arm64`, `arm64e`, and `arm64e.x1`, followed by extra `xcodebuild` options. For arm64e.x1, use Xcode 27 or later and consult the [recorded build-service requirements](https://github.com/lynnswap/ABIBridge/issues/103#issuecomment-5846529137). Those build results do not establish a fix in Xcode's bundled service or execution on matching hardware.
+The helper accepts `arm64`, `arm64e`, and `arm64e.x1`, followed by extra `xcodebuild` options. For arm64e.x1, use Xcode 27 or later and consult the [recorded build-service requirements](https://github.com/lynnswap/ABIBridge/issues/103#issuecomment-5846529137). The [iPhone Duo run](Tests/ArchitectureValidation/README.md#iphone-duo-validation) used Xcode 27.3 with Custom Xcode Build Service 0.5.6.
 
 Set `ABI_VALIDATION_CONFIGURATION=Debug` for a diagnostic build. For compilation without signing, pass `CODE_SIGNING_ALLOWED=NO`. Default products are under `.build/device-validation/<architecture>/Build/Products/Release-iphoneos`.
 

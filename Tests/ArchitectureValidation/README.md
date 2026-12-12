@@ -2,6 +2,16 @@
 
 This package compares compiler-generated calls with ABIBridge's invocation machinery. The probes cover arm64 and arm64e. Use the [contributor guide](../../CONTRIBUTING.md) to run tests and device probes. The `replacement` mode checks the internal Objective-C callback boundary on a signed device host; public hook APIs have separate probes below.
 
+## iPhone Duo validation
+
+On December 12, 2026, all 40 normal modes completed on iPhone Duo with iOS 27.3 (24C65). The 781 checks covered native and Swift calls, callbacks, generic and async values, lookup, image loading, SwiftUI and hooks. Each mode ran in a separate launch and wrote a fresh report with CPU type `0x0100000c`, raw CPU subtype `0x8000000c` and `pacCompiled: true`.
+
+The Release build used Xcode 27.3 (27C47), Swift 6.4.4 and Custom Xcode Build Service 0.5.6. The host, its four embedded fixture frameworks and the package object files all used arm64e.x1. The build set `ARCHS=arm64e.x1`, `VALID_ARCHS=arm64e.x1`, `ENABLE_POINTER_AUTHENTICATION=YES` and `ENABLE_HARDWARE_CHECKED_POINTER_ARITHMETIC_SLICE=YES`. The bundled Xcode build service was not tested.
+
+The imported function probe replaced `getppid` and called its captured predecessor. The primary, secondary and covariant C++ virtual entries all reported successful writes. The Swift import probe replaced and restored scalar, String, indirect-result and struct-member calls. These observations apply to this signed host and its fixtures.
+
+The memory probe reported `allocationTag: 0`, so this run provides no evidence for nonzero allocation tags. The separate `tamper` crash probe was omitted.
+
 ## Full iPhone Air validation
 
 All 38 normal device modes passed on iPhone Air with 396 reported checks. The configuration was iOS 27.0.1 (24A446), Xcode 27.0 (27A266a) / Swift 6.4, Release arm64e, CPU subtype `0x80000002`, and `pacCompiled: true`. Each mode ran in a separate launch with a newly written completed report.
@@ -15,7 +25,7 @@ The added modes cover:
 - `image-readiness` (9 checks): a monitor registered before loading a signed caller control whose constructor delays completion. It must install after initialization without a permanent failure, preserve calls through a loaded-only suffix symlink alias, avoid repeated initialization and restore ordinary dispatch on invalidation.
 - `loading` (12 checks): the existing image-acquisition probe now runs in the device host with an embedded, initially unlinked native fixture.
 
-The native mode also covers C++ `bound_method::method()` extraction and rebinding after the original owner is released. Device reports are observations of this configuration, not minimum OS/toolchain requirements. arm64e.x1 and other unexecuted configurations still need their own runtime evidence.
+The native mode also covers C++ `bound_method::method()` extraction and rebinding after the original owner is released. Device reports are observations of this configuration, not minimum OS/toolchain requirements.
 
 ## Runtime-created Swift values
 
@@ -136,11 +146,11 @@ The `virtual-replacement` mode uses compiler-generated primary and secondary tab
 
 The compiler probe checks inherited vptr schemas and original-declaration slot signatures for arm64/arm64e, and optionally arm64e.x1. These fixtures cover fully constructed, quiescent objects with known absolute table bounds. They do not validate construction/destruction tables, arbitrary private layouts, relative tables, or per-object shadow tables.
 
-Before thread-scoped TPRO support, an iPhone Air / iOS 27.0 / arm64e host preserved all three predecessors and reported `KERN_PROTECTION_FAILURE` without publishing a pointer (TPRO flag present, protections `1/3`). A separate test-only host build with `-no_data_const` successfully replaced and restored all three entries with pointer authentication still enabled (TPRO flag absent, protections `3/3`). The host setting was restored after producing that control build. The November 2 TPRO validation above supersedes that mutation limitation for the tested configuration. arm64e.x1 has compilation/code-generation evidence only.
+Before thread-scoped TPRO support, an iPhone Air / iOS 27.0 / arm64e host preserved all three predecessors and reported `KERN_PROTECTION_FAILURE` without publishing a pointer (TPRO flag present, protections `1/3`). A separate test-only host build with `-no_data_const` successfully replaced and restored all three entries with pointer authentication still enabled (TPRO flag absent, protections `3/3`). The host setting was restored after producing that control build. The November 2 TPRO validation above supersedes that mutation limitation for the tested configuration.
 
 The `virtual-hooks` mode exercises the internal managed transport on the same compiler tables. It covers callback order, independent and in-flight invalidation, secondary/covariant predecessors, saved callable entries, external displacement, failed preparation cleanup, and a caller-supplied keepalive joining an existing borrowed entry. `ManagedVirtualConsumer` requires a writable control and additionally combines imported and explicit virtual registrations on one C-compatible dispatch slot. Public operation-specific frontends are a separate interface layer.
 
-The `virtual-entries` mode resolves primary, secondary and covariant entries by their source-level implementation declarations and invokes them with the original fixup authentication schema. It runs against compiler-emitted tables with normal page protections. An iPhone Air / iOS 27.0 / arm64e run passed the three named selections and their captured calls. arm64e.x1 runtime behavior remains unverified.
+The `virtual-entries` mode resolves primary, secondary and covariant entries by their source-level implementation declarations and invokes them with the original fixup authentication schema. It runs against compiler-emitted tables with normal page protections. An iPhone Air / iOS 27.0 / arm64e run passed the three named selections and their captured calls.
 
 The `virtual-public` mode exercises the public Swift and C/C++ shared-entry APIs, including mixed registrations, secondary/covariant continuations and captured dispatchers after invalidation. On iPhone Air / iOS 27.0 / arm64e, the normal host reported TPRO refusal without mutation, and a disposable `-no_data_const` control passed all callback checks. Production link settings remain unchanged. The native consumer suite also covers the public C and Objective-C++ interfaces, including ARC capture release.
 
@@ -168,7 +178,7 @@ The normal macOS import fixture preserves default protections and records succes
 
 The `swift-replacement` architecture mode uses the same provider/caller declarations with normal link protections. It interprets only the fixture's nongeneric, nonresilient root-class descriptor, obtains the table offset and method count from that descriptor, and selects each implementation by its source declaration. For authenticated targets, the method descriptor's extra discriminator is combined with the slot address using instruction key A. The code-generation script compares this against both the emitted metadata and the actual caller's authentication, including the hidden Swift receiver and indirect result convention.
 
-An iPhone Air / iOS 27.0 / arm64e run passed compiled class-method replacement and restoration for scalar, String and indirect results with pointer authentication enabled and normal protections. The captured original and final-method control also passed. Xcode 26.6 code generation passed for arm64/arm64e; Xcode 27.0 additionally passed arm64e.x1 generation. arm64e.x1 runtime replacement remains unverified. Device import validation is recorded separately below.
+An iPhone Air / iOS 27.0 / arm64e run passed compiled class-method replacement and restoration for scalar, String and indirect results with pointer authentication enabled and normal protections. The captured original and final-method control also passed. Xcode 26.6 code generation passed for arm64/arm64e; Xcode 27.0 additionally passed arm64e.x1 generation. Device import validation is recorded separately below.
 
 `SwiftVirtualReplacementTests` covers declaration identity, coalesced implementations, hidden superclass names, inherited/override scope, class members' metatype entries, and initialized resilient-superclass bounds. Its final iPhone Air run passed 28 checks, including cross-module override authentication.
 
@@ -192,7 +202,7 @@ Each entry has independent argument and result storage. A successful `proceed` r
 
 `SwiftCallbackTests` uses separately compiled Swift callers to verify class context, scalar and String edits, mixed integer/floating arguments that spill to the stack, four-register and indirect results, imported-function entry, consuming self, continuation failure, reentrant result destruction, concurrent invalidation, wrong-thread access, Swift frame expiry, and expansion/reuse of entry pages. Code-generation checks cover arm64, arm64e and arm64e.x1 page geometry and authenticated dispatch.
 
-An iPhone Air / iOS 27.0 / arm64e run passed generated scalar and heap-backed String callbacks, repeated continuation and result disposal, logical invalidation, restoration, and a compiler-provided indirect result. Normal link protections were retained. Stack-heavy and four-register result behavior is currently evidenced by macOS arm64 execution; arm64e.x1 runtime execution still requires matching hardware.
+An iPhone Air / iOS 27.0 / arm64e run passed generated scalar and heap-backed String callbacks, repeated continuation and result disposal, logical invalidation, restoration, and a compiler-provided indirect result. Normal link protections were retained. Stack-heavy and four-register result behavior is currently evidenced by macOS arm64 execution.
 
 `SwiftImportedFunctionHookTests` covers ordinary and MainActor entry, object-reference edits, String and indirect-result ownership, zero/stack arguments, shared chains, escaped frames, external displacement, concurrent snapshots, independent capture release, additive code owners, and protection-only recovery after failed publication. The macOS suites also check generic bindings and native error propagation.
 
@@ -204,13 +214,13 @@ On October 3, 2026, `swift-function-hooks` passed 31 checks on iPhone Air / iOS 
 
 The hook run covered concrete scalar/String/indirect-result chains, invalidation, matching/unmatched generic substitutions, indirect class values, returned generic closure authentication, and typed native/callback errors. Async cases added mismatch pass-through, owned String results, typed failures, completed-result recovery, and MainActor resumption.
 
-Normally linked and writable-control callers both accepted publication with normal host signing and no Enhanced Security request. This does not establish writability in other processes. arm64e.x1 execution remains unverified.
+Normally linked and writable-control callers both accepted publication with normal host signing and no Enhanced Security request. This does not establish writability in other processes.
 
 On October 4, 2026, the runtime ownership follow-up passed all 44 `swift-function-hooks` checks on iPhone Air (iOS 27.0.1, 24A446), using Xcode 27.0 / Swift 6.4 in a Release arm64e build. The ownership cases cover consuming noncopyable inputs, shared result publication, recovery before/after continuation, virtual generic methods, async suspension, object cleanup, Optional adapters, failed inout conversion, and consuming runtime closures with authenticated dispatch and capture release. Newly written completed reports recorded PAC enabled and CPU subtype `0x80000002`. The same build also passed the 83-check `swift-opaque` regression probe.
 
 ## Managed Swift class receivers
 
-The `swift-method-hooks` host mode uses the signed provider/caller frameworks to validate typed receiver identity, property edits before and after proceeding, shared class-metadata chains, imported final methods, String getter/setter ownership, repeated/omitted consuming-self continuations, and receiver release. It also selects the same inherited entry through import metadata and class metadata, requiring one authenticated dispatcher chain, and hooks a `class func` and a `class var`'s getter and setter in a base and an overriding class. An iPhone Air / iOS 27.0.1 / arm64e run passed all 21 checks with normal host signing, including async descriptor authentication, receiver identity across suspension, typed native errors, pass-through after invalidation, and final receiver release. arm64e.x1 runtime behavior remains unverified.
+The `swift-method-hooks` host mode uses the signed provider/caller frameworks to validate typed receiver identity, property edits before and after proceeding, shared class-metadata chains, imported final methods, String getter/setter ownership, repeated/omitted consuming-self continuations, and receiver release. It also selects the same inherited entry through import metadata and class metadata, requiring one authenticated dispatcher chain, and hooks a `class func` and a `class var`'s getter and setter in a base and an overriding class. An iPhone Air / iOS 27.0.1 / arm64e run passed all 21 checks with normal host signing, including async descriptor authentication, receiver identity across suspension, typed native errors, pass-through after invalidation, and final receiver release.
 
 `SwiftClassHookTests` covers selected-class scope, class members' metatype entries, direct-call bypass, receiver casts, MainActor/background entry, escaped receiver views, post-proceed errors without duplicate effects, and compiler escaped method names that must not be confused with initialization/deinitialization. Ordinary Swift method hooks require initialized receivers and an established signature, including errors and async isolation. Async metadata entries contain descriptors whose original context size remains available after invalidation. Property getter source spellings omit throwing effects; neither a source name nor an ordinary getter descriptor proves that effect contract.
 
@@ -218,7 +228,7 @@ The `swift-method-hooks` host mode uses the signed provider/caller frameworks to
 
 `SwiftValueHookTests` verifies register and indirect self, original-address mutation, receiver snapshots after native writes, consuming String/reference-field ownership, independent copies for repeated continuations, omitted native calls, nonmutating setter argument ownership, indirect results, stack arguments and expired views. The representations are explicitly supplied known layouts; general nontrivial layout/destruction synthesis is not inferred.
 
-The permanent host's `swift-value-hooks` mode passed 12 checks on iPhone Air / iOS 27.0 / arm64e: register/stack self, mutating caller storage, failure after native mutation, large indirect receivers, consuming String copies and cleanup, and snapshot reads after String mutation. The mode uses the separately compiled writable caller control and the same managed implementation as the public API. arm64e.x1 builds include the host and all fixture frameworks, while matching-device execution remains unverified.
+The permanent host's `swift-value-hooks` mode passed 12 checks on iPhone Air / iOS 27.0 / arm64e: register/stack self, mutating caller storage, failure after native mutation, large indirect receivers, consuming String copies and cleanup, and snapshot reads after String mutation. The mode uses the separately compiled writable caller control and the same managed implementation as the public API.
 
 ## Swift lookup performance
 

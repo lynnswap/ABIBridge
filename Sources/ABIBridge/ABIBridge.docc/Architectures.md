@@ -44,9 +44,11 @@ The iPhone import used `DYLD_CHAINED_PTR_ARM64E_USERLAND24` with instruction key
 
 The November 2 run also passed the `code-references` probe and the public Swift/C/C++ virtual-hook probe. See the [validation instructions](https://github.com/lynnswap/ABIBridge/blob/main/Tests/ArchitectureValidation/README.md#imported-function-replacement-probe) for the explicit TPRO host configuration. These observations do not establish runtime support on every ARM64 CPU.
 
-## arm64e.x1 remains unverified at runtime
+## arm64e.x1 execution on iPhone Duo
 
-The compiler fixture and Swift trampoline produce these raw Mach-O headers with Xcode 27.0:
+On iOS 27.3, a Release host built with Xcode 27.3 and Custom Xcode Build Service 0.5.6 completed all 40 normal modes. Each report identified the loaded arm64e.x1 slice and confirmed that the fixture was compiled with pointer authentication. See the [iPhone Duo results](https://github.com/lynnswap/ABIBridge/blob/main/Tests/ArchitectureValidation/README.md#iphone-duo-validation) for the configuration, mutation results and limits of the run.
+
+Xcode 27.0 and 27.3 produced the following results for the compiler fixture and Swift trampoline.
 
 | Target | CPU type | Raw CPU subtype | Indirect calls | Typed pointer arithmetic |
 | --- | --- | --- | --- | --- |
@@ -54,8 +56,8 @@ The compiler fixture and Swift trampoline produce these raw Mach-O headers with 
 | arm64e | `0x0100000c` | `0x80000002` | Authenticated | Ordinary addition |
 | arm64e.x1 | `0x0100000c` | `0x8000000c` | Authenticated | `addpt` |
 
-The arm64e.x1 target retains the authenticated-call convention in these fixtures and changes compiler-generated pointer arithmetic. Integer arithmetic on address values is not automatically equivalent to checked pointer arithmetic. The available iPhone Air does not support the arm64e.x1 slice, so these are compilation observations only.
+The arm64e.x1 target retains the authenticated-call convention in these fixtures and changes compiler-generated pointer arithmetic. Integer arithmetic on address values is not automatically equivalent to checked pointer arithmetic.
 
-Xcode 27.0 and 27.2 full-package builds failed in `SwiftMergeGeneratedHeaders` with `Unsupported Swift architectures: arm64e.x1`. With [Custom Xcode Build Service custom-v0.2.5](https://github.com/lynnswap/swift-build/releases/tag/custom-v0.2.5), both built and linked `ArchitectureProbe` and its dependencies while preserving raw subtype `0x8000000c` and generated Objective-C headers. Xcode 27.2 also produced arm64e/arm64e.x1 universal output. This establishes compilation and linking with the custom service; runtime execution and Xcode's bundled service remain unverified. See [#103](https://github.com/lynnswap/ABIBridge/issues/103#issuecomment-5846529137) for settings and build evidence.
+Xcode 27.0 and 27.2 full-package builds failed in `SwiftMergeGeneratedHeaders` with `Unsupported Swift architectures: arm64e.x1`. With [Custom Xcode Build Service custom-v0.2.5](https://github.com/lynnswap/swift-build/releases/tag/custom-v0.2.5), both built and linked `ArchitectureProbe` and its dependencies while preserving raw subtype `0x8000000c` and generated Objective-C headers. Xcode 27.2 also produced arm64e/arm64e.x1 universal output. The iPhone Duo run used the custom service and leaves the status of Xcode 27.3's bundled service open. See [#103](https://github.com/lynnswap/ABIBridge/issues/103#issuecomment-5846529137) for settings and build evidence.
 
-Follow Apple's [Enhanced Security guidance](https://developer.apple.com/documentation/xcode/enabling-enhanced-security-for-your-app) for `ENABLE_POINTER_AUTHENTICATION`, `ENABLE_HARDWARE_CHECKED_POINTER_ARITHMETIC_SLICE`, entitlements, and supported hardware. Align settings across dependencies and verify loaded slices and runtime checks on hardware. Simulator runs cannot validate these protections. [#103](https://github.com/lynnswap/ABIBridge/issues/103) tracks the outstanding hardware work. Metadata parsing remains available at ABIBridge's existing deployment targets.
+Follow Apple's [Enhanced Security guidance](https://developer.apple.com/documentation/xcode/enabling-enhanced-security-for-your-app) for `ENABLE_POINTER_AUTHENTICATION`, `ENABLE_HARDWARE_CHECKED_POINTER_ARITHMETIC_SLICE`, entitlements, and supported hardware. Align settings across dependencies and verify loaded slices and runtime checks on hardware. Simulator runs cannot validate these protections. Metadata parsing remains available at ABIBridge's existing deployment targets.
