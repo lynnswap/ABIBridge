@@ -132,7 +132,8 @@ public struct NativeDeclaration: Sendable, Hashable {
         hasher.combine(language)
         hasher.combine(kind)
         hasher.combine(nameForm)
-        hasher.combine(Array(name.utf8))
+        var name = name
+        name.withUTF8 { hasher.combine(bytes: UnsafeRawBufferPointer($0)) }
     }
 
     /// Describes a C++ vtable using its qualified source-level type name.
