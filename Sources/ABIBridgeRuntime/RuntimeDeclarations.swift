@@ -60,6 +60,23 @@ public enum NativeSymbolNameForm: Int32, Sendable, Hashable {
     case machO = 2
 }
 
+// Swift String equality merges canonically equivalent spellings. Native
+// declaration lookup and its prepared results must agree on the original bytes.
+package struct NativeSymbolSpelling: Sendable, Hashable {
+    private let name: String
+
+    package init(_ name: String) { self.name = name }
+
+    package static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.name.utf8.elementsEqual(rhs.name.utf8)
+    }
+
+    package func hash(into hasher: inout Hasher) {
+        var bytes = name
+        bytes.withUTF8 { hasher.combine(bytes: UnsafeRawBufferPointer($0)) }
+    }
+}
+
 /// A name, representation, language, and storage requirement for symbol lookup.
 ///
 /// Prefer complete source-level declarations for C++ and Swift. Source lookup normalizes punctuation spacing while preserving identifier boundaries. Exact-name initializers bypass that normalization. A name alone does not determine calling convention or ownership. Equality and hashing preserve the name's UTF-8 bytes, even for canonically equivalent Unicode strings.
@@ -124,16 +141,14 @@ public struct NativeDeclaration: Sendable, Hashable {
     public static func == (lhs: Self, rhs: Self) -> Bool {
         guard lhs.language == rhs.language, lhs.kind == rhs.kind, lhs.nameForm == rhs.nameForm
         else { return false }
-        // Canonical string equality can merge distinct native symbol spellings.
-        return lhs.name.utf8.elementsEqual(rhs.name.utf8)
+        return NativeSymbolSpelling(lhs.name) == NativeSymbolSpelling(rhs.name)
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(language)
         hasher.combine(kind)
         hasher.combine(nameForm)
-        var name = name
-        name.withUTF8 { hasher.combine(bytes: UnsafeRawBufferPointer($0)) }
+        hasher.combine(NativeSymbolSpelling(name))
     }
 
     /// Describes a C++ vtable using its qualified source-level type name.

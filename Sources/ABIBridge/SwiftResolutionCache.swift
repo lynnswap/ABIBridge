@@ -2,13 +2,13 @@ import ABIBridgeRuntime
 import Synchronization
 
 struct SwiftResolutionTypeKey: Hashable, Sendable {
-    let name: String
+    let name: NativeSymbolSpelling
     let metadata: ObjectIdentifier
     let representation: ObjectIdentifier?
     let image: NativeImageIdentity
 
     init(_ type: NativeSwiftType) {
-        name = type.name
+        name = NativeSymbolSpelling(type.name)
         metadata = ObjectIdentifier(type.metadata)
         representation = type.representation.map(ObjectIdentifier.init)
         image = type.image.identity
@@ -17,12 +17,12 @@ struct SwiftResolutionTypeKey: Hashable, Sendable {
 
 struct SwiftResolutionOptionsKey: Hashable, Sendable {
     let arguments: [NativeSwiftGenericArgument.Identity]
-    let declaration: String?
+    let declaration: NativeSymbolSpelling?
     let valueABIs: [ObjectIdentifier: NativeType]
 
     init(_ options: SwiftLookupOptions) {
         arguments = options.genericArguments.map(\.identity)
-        declaration = options.declaredSignature
+        declaration = options.declaredSignature.map(NativeSymbolSpelling.init)
         valueABIs = Dictionary(
             uniqueKeysWithValues: options.valueABIs.map {
                 (ObjectIdentifier($0.key.metadata), $0.value)
@@ -34,13 +34,13 @@ struct SwiftResolutionOptionsKey: Hashable, Sendable {
 struct SwiftResolutionMemberKey: Hashable, Sendable {
     let role: SwiftMemberRequest.Role
     let isStatic: Bool
-    let name: String
+    let name: NativeSymbolSpelling
     let options: SwiftResolutionOptionsKey
 
     init(_ member: SwiftMemberRequest) {
         role = member.role
         isStatic = member.isStatic
-        name = member.name
+        name = NativeSymbolSpelling(member.name)
         options = SwiftResolutionOptionsKey(member.options)
     }
 }
@@ -51,8 +51,13 @@ enum SwiftResolutionKey: Hashable, Sendable {
         case images([NativeImageIdentity])
     }
 
-    case function(ObjectIdentifier, String, SwiftResolutionOptionsKey, Scope)
-    case nominalType([UInt8], ObjectIdentifier?, [NativeSwiftGenericArgument.Identity], Scope)
+    case function(ObjectIdentifier, NativeSymbolSpelling, SwiftResolutionOptionsKey, Scope)
+    case nominalType(
+        NativeSymbolSpelling,
+        ObjectIdentifier?,
+        [NativeSwiftGenericArgument.Identity],
+        Scope
+    )
     case instance(
         ObjectIdentifier,
         SwiftResolutionTypeKey,
@@ -60,7 +65,12 @@ enum SwiftResolutionKey: Hashable, Sendable {
         SwiftReceiverRequest
     )
     case typeMember(ObjectIdentifier, SwiftResolutionTypeKey, SwiftResolutionMemberKey)
-    case keyPath(SwiftResolutionTypeKey, String, SwiftResolutionTypeKey, String?)
+    case keyPath(
+        SwiftResolutionTypeKey,
+        NativeSymbolSpelling,
+        SwiftResolutionTypeKey,
+        NativeSymbolSpelling?
+    )
 
     var cache: ABIRuntime.Cache {
         if case .nominalType = self { return .swiftTypes }

@@ -97,6 +97,51 @@ struct SymbolResolutionTests {
         } catch ABIResolutionError.declarationNotFound {}
     }
 
+    @Test func preparedSwiftDeclarationsDistinguishCanonicallyEquivalentUTF8() throws {
+        let module = "CachedNames_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        let composed = "caf\u{00E9}"
+        let decomposed = "cafe\u{0301}"
+        let fixture = try FixtureLibrary(
+            swiftModule: module,
+            swiftSource: """
+                public func \(composed)() -> Int { 42 }
+                public final class Root {
+                    private var storage = 0
+                    public var \(composed): Int {
+                        get { storage }
+                        set { storage = newValue }
+                    }
+                }
+                """,
+            linkArguments: ["-parse-as-library", "-enable-library-evolution"]
+        )
+        defer { fixture.cleanup() }
+        let runtime = ABIRuntime()
+        let root = try runtime.resolveAndWait(.swift(.type(module + ".Root")))
+        let int = try runtime.resolveAndWait(.swift(.type("Swift.Int")))
+        func function(_ name: String) throws -> NativeSwiftFunction<() -> Int> {
+            try runtime.resolveAndWait(
+                .swift(.function(module + "." + name + "() -> Swift.Int", as: (() -> Int).self))
+            )
+        }
+        _ = try function(composed)
+        _ = try root.resolveAndWait(.swift(.getter(composed, as: (() -> Int).self)))
+        _ = try root.resolveAndWait(.swift(.writableKeyPath(composed, valueType: int)))
+
+        do {
+            _ = try function(decomposed)
+            Issue.record("A different function spelling reused a cached function")
+        } catch ABIResolutionError.declarationNotFound {}
+        do {
+            _ = try root.resolveAndWait(.swift(.getter(decomposed, as: (() -> Int).self)))
+            Issue.record("A different property spelling reused a cached getter")
+        } catch ABIResolutionError.declarationNotFound {}
+        do {
+            _ = try root.resolveAndWait(.swift(.writableKeyPath(decomposed, valueType: int)))
+            Issue.record("A different property spelling reused a cached key path")
+        } catch ABIResolutionError.declarationNotFound {}
+    }
+
     @Test(arguments: [false, true])
     func exactSpellingsPreserveCXXVariantsAndUnderscores(stripped: Bool) async throws {
         let fixture = try FixtureLibrary(stripped: stripped)

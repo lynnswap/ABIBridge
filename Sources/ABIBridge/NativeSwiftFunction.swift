@@ -479,7 +479,7 @@ extension ABIRuntime {
         return try resolver.resolveSwift(
             .function(
                 ObjectIdentifier(Signature.self),
-                declaration.name,
+                NativeSymbolSpelling(declaration.name),
                 SwiftResolutionOptionsKey(declaration.options),
                 .automatic
             ),
@@ -528,7 +528,7 @@ extension ABIRuntime {
         return try resolver.resolveSwift(
             .function(
                 ObjectIdentifier(Signature.self),
-                declaration.name,
+                NativeSymbolSpelling(declaration.name),
                 SwiftResolutionOptionsKey(declaration.options),
                 .images(images.map(\.identity))
             ),

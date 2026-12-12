@@ -51,9 +51,9 @@ extension NativeSwiftType {
         return try resolver.resolveSwift(
             .keyPath(
                 SwiftResolutionTypeKey(self),
-                declaration.name,
+                NativeSymbolSpelling(declaration.name),
                 SwiftResolutionTypeKey(declaration.valueType),
-                declaration.keyValueCodingKey
+                declaration.keyValueCodingKey.map(NativeSymbolSpelling.init)
             ),
             request: request,
             owner: self,
