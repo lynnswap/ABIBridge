@@ -52,15 +52,19 @@ class PlatformCoverageTests(unittest.TestCase):
         head = self.tree({path: '@_exported import AppKit'})
         self.assertEqual(self.coverage(base, head), 'macos_only=false')
 
-    def test_only_changes_to_the_layout_operation_need_all_jobs(self):
-        path = 'Sources/ABIBridge/NativeSwiftType.swift'
-        base = self.tree({path: 'let size = MemoryLayout<Int>.size\nlet name = 1'})
-        ordinary = self.tree({path: 'let size = MemoryLayout<Int>.size\nlet name = 2'})
-        layout = self.tree({path: 'let size = MemoryLayout<Int32>.size\nlet name = 1'})
-        self.assertEqual(self.coverage(base, ordinary), 'macos_only=true')
-        self.assertEqual(self.coverage(base, layout), 'macos_only=false')
-        alignment = self.tree({path: 'let value = layout.alignment'})
-        self.assertEqual(self.coverage(self.tree({path: 'let value = 1'}), alignment), 'macos_only=false')
+    def test_metadata_discriminator_changes_need_all_jobs(self):
+        path = 'Sources/ABIBridgeRuntime/RuntimeSwiftModuleEvidence.swift'
+        base = self.tree({path: 'return [1, 3].contains((component & 0x7f00_0000) >> 24)'})
+        head = self.tree({path: 'return [1, 3].contains((component & 0x3f00_0000) >> 24)'})
+        self.assertEqual(self.coverage(base, head), 'macos_only=false')
+
+    def test_layout_operations_in_a_lookup_file_need_all_jobs(self):
+        path = 'Sources/ABIBridge/SwiftResolutionCache.swift'
+        base = self.tree({path: 'let size = 1'})
+        for value in ('MemoryLayout<Int32>.size', 'layout.alignment'):
+            with self.subTest(value=value):
+                head = self.tree({path: 'let size = ' + value})
+                self.assertEqual(self.coverage(base, head), 'macos_only=false')
 
     def test_expanding_a_mac_test_to_ios_needs_the_simulator(self):
         path = 'Tests/ABIBridgeRuntimeTests/SharedCacheScanTests.swift'
