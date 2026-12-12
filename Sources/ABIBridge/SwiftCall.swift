@@ -79,7 +79,7 @@ final class SwiftCall: Sendable {
             )
         }
         hasTrailingValue = trailingType != nil
-        if trailingType == nil, errorPlan == nil, closure == nil,
+        if trailingType == nil, errorPlan == nil,
             !parameters.needsEncoding,
             values.result.conversion.isPlainScalar,
             values.arguments.allSatisfy({
@@ -95,6 +95,72 @@ final class SwiftCall: Sendable {
         }
     }
 
+    private func scalarLayout(receiver: NativeValueStorage?) -> NativeCallStorageLayout? {
+        // Receivers and calls inside callbacks can carry image leases into another
+        // lifetime even when all explicit arguments are plain bytes.
+        guard let scalarStorage, receiver == nil, SwiftValueCodeLifetime.current == nil else {
+            return nil
+        }
+        return scalarStorage
+    }
+
+    @unsafe private func invokeScalars<Result, each Argument>(
+        _ scalarStorage: NativeCallStorageLayout,
+        function: ABIUnmanagedFunction,
+        context: UnsafeRawPointer?,
+        retaining owner: Any?,
+        retainingCode codeOwner: Any?,
+        didInvoke: (() -> Void)?,
+        _ values: repeat each Argument
+    ) throws -> Result {
+        try withExtendedLifetime((owner, codeOwner, self)) {
+            try scalarStorage.withStorage(
+                trailingAddressCount: generic?.metadata.count ?? 0
+            ) { addresses, output in
+                var index = 0
+                for value in repeat each values {
+                    withUnsafeBytes(of: value) { bytes in
+                        if let source = bytes.baseAddress {
+                            addresses[index]!.copyMemory(
+                                from: source,
+                                byteCount: bytes.count
+                            )
+                        }
+                    }
+                    index += 1
+                }
+                if let generic {
+                    for address in generic.metadata.addresses {
+                        addresses[index] = address
+                        index += 1
+                    }
+                }
+                var failure: OpaquePointer?
+                guard
+                    ABIUnsafeInvokeSwiftCallInterface(
+                        interface.handle,
+                        function,
+                        output,
+                        addresses.baseAddress,
+                        context,
+                        &failure
+                    )
+                else {
+                    throw consumeRuntimeCallFailure(
+                        failure,
+                        domain: "ABIBridge.SwiftInvocation"
+                    )
+                }
+                didInvoke?()
+                return try self.values.decode(
+                    NativeValueStorage(borrowing: output, owner: self),
+                    retaining: owner,
+                    retainingCode: codeOwner
+                )
+            }
+        }
+    }
+
     @unsafe func unsafeInvoke<Result, each Argument>(
         entry: SwiftEntry, context: UnsafeRawPointer? = nil,
         trailingValue: NativeValueStorage? = nil, receiverStorage: NativeValueStorage? = nil, retaining owner: Any? = nil,
@@ -103,56 +169,17 @@ final class SwiftCall: Sendable {
         _ values: repeat each Argument
     ) throws -> Result {
         try self.values.requireIndependentResult()
-        // Receivers and calls inside callbacks can carry image leases into another
-        // lifetime even when all explicit arguments are plain bytes.
-        if let scalarStorage, receiverStorage == nil, SwiftValueCodeLifetime.current == nil {
-            return try withExtendedLifetime((owner, codeOwner, self)) {
-                try unsafe entry.withFunction { function in
-                    try scalarStorage.withStorage(
-                        trailingAddressCount: generic?.metadata.count ?? 0
-                    ) { addresses, output in
-                        var index = 0
-                        for value in repeat each values {
-                            withUnsafeBytes(of: value) { bytes in
-                                if let source = bytes.baseAddress {
-                                    addresses[index]!.copyMemory(
-                                        from: source,
-                                        byteCount: bytes.count
-                                    )
-                                }
-                            }
-                            index += 1
-                        }
-                        if let generic {
-                            for address in generic.metadata.addresses {
-                                addresses[index] = address
-                                index += 1
-                            }
-                        }
-                        var failure: OpaquePointer?
-                        guard
-                            ABIUnsafeInvokeSwiftCallInterface(
-                                interface.handle,
-                                function,
-                                output,
-                                addresses.baseAddress,
-                                context,
-                                &failure
-                            )
-                        else {
-                            throw consumeRuntimeCallFailure(
-                                failure,
-                                domain: "ABIBridge.SwiftInvocation"
-                            )
-                        }
-                        didInvoke?()
-                        return try self.values.decode(
-                            NativeValueStorage(borrowing: output, owner: self),
-                            retaining: owner,
-                            retainingCode: codeOwner
-                        )
-                    }
-                }
+        if let layout = scalarLayout(receiver: receiverStorage) {
+            return try unsafe entry.withFunction { function in
+                try unsafe invokeScalars(
+                    layout,
+                    function: function,
+                    context: context,
+                    retaining: owner,
+                    retainingCode: codeOwner,
+                    didInvoke: didInvoke,
+                    repeat each values
+                )
             }
         }
         return try unsafe invoke(entry: entry, context: context, trailingValue: trailingValue, receiverStorage: receiverStorage,
@@ -183,6 +210,19 @@ final class SwiftCall: Sendable {
         didInvoke: (() -> Void)? = nil, _ values: repeat each Argument
     ) throws -> Result {
         try self.values.requireIndependentResult()
+        if let layout = scalarLayout(receiver: receiverStorage) {
+            return try withExtendedLifetime(images) {
+                try unsafe invokeScalars(
+                    layout,
+                    function: function,
+                    context: context,
+                    retaining: owner,
+                    retainingCode: codeOwner,
+                    didInvoke: didInvoke,
+                    repeat each values
+                )
+            }
+        }
         return try unsafe invoke(function: function, context: context, trailingValue: trailingValue, receiverStorage: receiverStorage,
             retaining: owner, retainingCode: codeOwner, images: images, didInvoke: didInvoke, repeat each values) { output, owner, codeOwner in
             try self.values.decode(output, retaining: owner, retainingCode: codeOwner)
