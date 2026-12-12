@@ -15,7 +15,7 @@ facts changes:
 
 - the mangled names of functions whose results borrow from different inputs
   are equal apart from their names, while their SIL lifetime dependencies and
-  conventions differ; with Swift 6.4 and later, the same holds for the
+  conventions differ. The same holds for the
   mangled function types of closure parameters and of stored closures' field
   records;
 - a borrowed input whose type sets AFD is passed by address (`@in_guaranteed`
@@ -117,7 +117,7 @@ RECEIVERS = {
 # compared position by position with `takeBoth`.
 MULTIPLE = {"borrowFirst": [UNDECIDED, UNDECIDED], "borrowSecond": [UNDECIDED, UNDECIDED],
             "borrowBoth": [UNDECIDED, UNDECIDED]}
-# With Swift 6.4 and later: the parameter of the closure that
+# The parameter of the closure that
 # `callBorrowing<Case>` takes, compared with the one `call<Case>` takes.
 CLOSURES = {"String": (("leaf", "String"), UNDECIDED), "Plain": (("nominal", "Plain"), KEEPS),
             "StringTuple": (("tuple", [("leaf", "String"), ("leaf", "Int64")]), UNDECIDED)}
@@ -334,7 +334,7 @@ def unnamed(demangled, name):
     return demangled.replace(f"{MODULE}.{name}(", f"{MODULE}.(", 1)
 
 
-def check_records(compiled, closures, label, require):
+def check_records(compiled, label, require):
     """No record shows which input a result borrows from."""
     functions = {name: compiled.symbol(f"{MODULE}.{name}") for name in MULTIPLE}
     signatures = {unnamed(compiled.names[symbol], name) for name, symbol in functions.items()}
@@ -342,8 +342,6 @@ def check_records(compiled, closures, label, require):
     require(len(signatures) == 1 and len(dependencies) == len(MULTIPLE),
             f"{label}: functions whose results borrow from different inputs must have equal mangled types "
             f"and different SIL dependencies: {sorted(signatures)}, {sorted(dependencies)}")
-    if not closures:
-        return
     borrowing, plain = (compiled.symbol(f"{MODULE}.{name}") for name in ("callBorrowingString", "callString"))
     require(unnamed(compiled.names[borrowing], "callBorrowingString") == unnamed(compiled.names[plain], "callString")
             and closure_parameters(compiled.sil[borrowing]) != closure_parameters(compiled.sil[plain]),
@@ -354,7 +352,7 @@ def check_records(compiled, closures, label, require):
             f"dependencies: {compiled.fields}")
 
 
-def positions(compiled, closures):
+def positions(compiled):
     """(kind, name, model, expected, position, compiled alike) for each
     borrowed input, where `compiled alike` says whether Swift passes it as it
     does without the dependency."""
@@ -373,11 +371,10 @@ def positions(compiled, closures):
         for position, decision in enumerate(expected):
             found.append(("parameter", name, ("leaf", "String"), decision, position,
                           borrowed[position] == plain[position]))
-    if closures:
-        for name, (model, expected) in CLOSURES.items():
-            borrowed, plain = (closure_parameters(compiled.sil[compiled.symbol(f"{MODULE}.{prefix}{name}")])
-                               for prefix in ("callBorrowing", "call"))
-            found.append(("closure parameter", name, model, expected, 0, borrowed == plain))
+    for name, (model, expected) in CLOSURES.items():
+        borrowed, plain = (closure_parameters(compiled.sil[compiled.symbol(f"{MODULE}.{prefix}{name}")])
+                           for prefix in ("callBorrowing", "call"))
+        found.append(("closure parameter", name, model, expected, 0, borrowed == plain))
     return found
 
 
@@ -451,9 +448,6 @@ def check_declared_inputs(compiled, label, require):
 def main():
     root = Path(__file__).resolve().parent.parent
     output = root / ".build/swift-borrowed-input-codegen"
-    version = re.search(r"Swift version (\d+)\.(\d+)", run("xcrun", "swiftc", "--version"))
-    # Swift 6.4 accepts lifetime dependencies in function types.
-    closures = (int(version[1]), int(version[2])) >= (6, 4)
     configurations = [(target, sdk, optimization) for target, sdk in TARGETS for optimization in OPTIMIZATIONS]
     with ThreadPoolExecutor(max_workers=2) as pool:
         directories = list(pool.map(lambda arguments: compile_configuration(root, output, *arguments),
@@ -469,31 +463,30 @@ def main():
     for (target, _, optimization), directory in zip(configurations, directories):
         label = f"{target} {optimization}"
         compiled = Compiled((directory / "provider.ll").read_text(), (directory / "provider.sil").read_text())
-        check_records(compiled, closures, label, require)
+        check_records(compiled, label, require)
         check_facts(compiled, label, require)
         check_declared_inputs(compiled, label, require)
-        if closures:
-            for name in ["String", "StringTuple"]:
-                parameters = closure_parameters(compiled.sil[compiled.symbol(f"{MODULE}.callBorrowing{name}")])
-                require(len(parameters) == 1 and parameters[0][0] == "@in_guaranteed",
-                        f"{label}: a borrowed closure {name} input must use one native address")
-            if target.startswith("arm64e-"):
-                # SwiftGenericBindingTests checks the corresponding prepared
-                # generic closure's discriminator, even on a non-PAC host.
-                for name, discriminator in {"callBorrowingString": 44719,
-                        "callBorrowingStringTuple": 44719, "callIndependentString": 26340,
-                        "callBorrowingGeneric": 55683}.items():
-                    body = compiled.bodies[compiled.symbol(f"{MODULE}.{name}")]
-                    if name == "callIndependentString" and '"ptrauth"' not in body:
-                        body += compiled.bodies[compiled.symbol(f"{MODULE}.callString")]
-                    require(f'"ptrauth"(i32 0, i64 {discriminator})' in body,
-                            f"{label}: {name} must authenticate its physical input convention with {discriminator}")
-            independent, ordinary = (closure_parameters(compiled.sil[compiled.symbol(f"{MODULE}.{name}")])
-                                     for name in ["callIndependentString", "callString"])
-            require(independent == ordinary,
-                    f"{label}: an explicitly independent closure String input must keep its convention")
+        for name in ["String", "StringTuple"]:
+            parameters = closure_parameters(compiled.sil[compiled.symbol(f"{MODULE}.callBorrowing{name}")])
+            require(len(parameters) == 1 and parameters[0][0] == "@in_guaranteed",
+                    f"{label}: a borrowed closure {name} input must use one native address")
+        if target.startswith("arm64e-"):
+            # SwiftGenericBindingTests checks the corresponding prepared
+            # generic closure's discriminator, even on a non-PAC host.
+            for name, discriminator in {"callBorrowingString": 44719,
+                    "callBorrowingStringTuple": 44719, "callIndependentString": 26340,
+                    "callBorrowingGeneric": 55683}.items():
+                body = compiled.bodies[compiled.symbol(f"{MODULE}.{name}")]
+                if name == "callIndependentString" and '"ptrauth"' not in body:
+                    body += compiled.bodies[compiled.symbol(f"{MODULE}.callString")]
+                require(f'"ptrauth"(i32 0, i64 {discriminator})' in body,
+                        f"{label}: {name} must authenticate its physical input convention with {discriminator}")
+        independent, ordinary = (closure_parameters(compiled.sil[compiled.symbol(f"{MODULE}.{name}")])
+                                 for name in ["callIndependentString", "callString"])
+        require(independent == ordinary,
+                f"{label}: an explicitly independent closure String input must keep its convention")
         rules = Rules(compiled)
-        found = positions(compiled, closures)
+        found = positions(compiled)
         for kind, name, model, expected, position, alike in found:
             arguments = dict(receiver=kind == "self", position=position, closure=kind == "closure parameter")
             decision = rules.decide(name, model, **arguments)
@@ -506,13 +499,11 @@ def main():
                 disagreements[weakened] += Rules(compiled, weakened).decide(name, model, **arguments) != UNDECIDED \
                     and not alike
     for name, description in WEAKENED.items():
-        if name == "closures" and not closures:
-            continue
         require(disagreements[name], f"no compiled signature disagrees with the weakened rule '{description}', "
                                      "so the fixtures no longer exercise its guard")
 
     report = {"compiler": run("xcrun", "swiftc", "--version").strip(), "runtimeTested": False,
-              "closureLifetimes": closures,
+              "closureLifetimes": True,
               "decisions": {case: sorted(found) for case, found in decisions.items()},
               "weakenedDisagreements": disagreements}
     (output / "report.json").write_text(json.dumps(report, indent=2) + "\n")

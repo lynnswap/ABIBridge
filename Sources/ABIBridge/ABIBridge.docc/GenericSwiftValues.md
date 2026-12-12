@@ -143,7 +143,7 @@ When a `<...>` clause is present, its conformance requirements determine which p
 
 Include native errors and async isolation in `as:`; see <doc:SwiftAsyncABI> and <doc:SwiftErrorABI>. The original generic declaration determines hidden error storage even after substitution. Binding `Failure` to `Never` produces a nonthrowing concrete signature but preserves that formal convention. Binding it to `any Error` preserves the convention too.
 
-``NativeSwiftClosure`` adapts callback arguments, results, packs, effects, and ownership to the original generic declaration. Escaping copies retain their context and images. Initializers and setters transfer an independent owned context that survives the original wrapper. See <doc:SwiftClosureValues> for callback lifetimes, nonescaping bodies, and Swift 6.3 compiler guidance.
+``NativeSwiftClosure`` adapts callback arguments, results, packs, effects, and ownership to the original generic declaration. Escaping copies retain their context and images. Initializers and setters transfer an independent owned context that survives the original wrapper. See <doc:SwiftClosureValues> for callback lifetimes, nonescaping bodies, and async callback examples.
 
 Concrete positions follow the wrapper rule of <doc:SwiftFunctionInvocation#Use-a-wrapper-with-a-complete-declaration> when `named:` supplies the complete declaration. A direct `T` uses the bound type's actual Swift storage and compiler-owned operations. If `T` is a bridge wrapper or a tuple of wrappers, the wrappers themselves are native data; their foreign conversions are not applied. A tuple declared with native runtime-value or function fields instead converts those fields through their handles.
 

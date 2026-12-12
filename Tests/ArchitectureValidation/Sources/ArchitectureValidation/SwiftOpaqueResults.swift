@@ -824,7 +824,6 @@ private struct ScopedNumber: ~Copyable { let value: Int64 }
             ) == 456,
             "Declared second-input borrowing keeps small String storage alive through the scoped result body"
         )
-        #if compiler(>=6.4)
         let makeClosure = try await runtime.resolve(
             .swift(
                 .function(
@@ -863,7 +862,6 @@ private struct ScopedNumber: ~Copyable { let value: Int64 }
             asyncText == 789,
             "A caller-isolated borrowing closure retains small String storage through its native call and result body suspension"
         )
-        #endif
         let stringType = try await runtime.resolve(.swift(.type("Swift.String")))
         let member = try await stringType.resolve(
             .swift(

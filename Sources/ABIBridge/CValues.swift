@@ -3,7 +3,7 @@ import ABIBridgeCore
 import Foundation
 import CoreGraphics
 
-// Swift 6.3 IRGen crashes when this payload enum is nested in the generic
+// Swift 6.4.4 IRGen crashes when this payload enum is nested in the generic
 // codec and its destruction is emitted for a parameter pack.
 private enum CValueKind: Sendable {
     case void, boolean, bytes

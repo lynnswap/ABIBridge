@@ -292,7 +292,6 @@ public struct RuntimeScopedText: ~Escapable, RuntimeScopedReadable {
 ) -> some RuntimeScopedReadable & ~Copyable & ~Escapable {
     RuntimeScopedText(second)
 }
-#if compiler(>=6.4)
 @available(macOS 26.0, iOS 26.0, tvOS 26.0, visionOS 26.0, *)
 @_lifetime(borrow text)
 @inline(never) public func runtimeScopedTextClosureBody(_ text: String) -> RuntimeScopedText {
@@ -312,7 +311,6 @@ public struct RuntimeScopedText: ~Escapable, RuntimeScopedReadable {
 @inline(never) public func makeRuntimeScopedTextAsyncClosure() -> nonisolated(nonsending) @_lifetime(borrow text) (_ text: String) async -> RuntimeScopedText {
     runtimeScopedTextAsyncClosureBody
 }
-#endif
 extension String {
     @available(macOS 26.0, iOS 26.0, tvOS 26.0, visionOS 26.0, *)
     @_lifetime(borrow self)

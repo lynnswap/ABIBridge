@@ -486,7 +486,7 @@ struct ObjCMethodSignature<Result, each Argument>: Sendable {
                 )
             }
         }
-        // Swift 6.3 IRGen cannot clean up an incompletely initialized stored
+        // Swift 6.4.4 IRGen cannot clean up an incompletely initialized stored
         // parameter pack when the result codec throws. Prepare both locally.
         let arguments = (repeat try makeCodec((each Argument).self))
         let result: ObjCValueCodec<Result>

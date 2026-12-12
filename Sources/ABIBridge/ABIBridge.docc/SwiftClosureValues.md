@@ -234,7 +234,7 @@ let callback = try NativeSwiftClosure<nonisolated(nonsending) @Sendable (Int64) 
 let result = try unsafe await callback.unsafeInvoke(35)
 ```
 
-With Swift 6.3.3, bind an async closure expression to a variable with its complete function type before constructing the wrapper, as above, or pass a function reference. Passing the expression directly to the parameter-pack initializer can crash SIL generation or reuse a previous capture context under `NonisolatedNonsendingByDefault`. See the [compiler reproduction](https://github.com/lynnswap/ABIBridge/issues/285#issuecomment-5952463646).
+Give the async closure an explicit function type before passing it to the initializer, as in the example above, or pass a function reference. With `NonisolatedNonsendingByDefault` enabled, Swift 6.4 can crash while compiling an inline closure that captures an error. See the [compiler reproduction](https://github.com/lynnswap/ABIBridge/issues/285#issuecomment-5952463646).
 
 A caller-isolated signature carries the native caller's hidden isolation argument. A concurrent signature enters the generic executor before running its body; the body can perform its own actor hops. Both preserve the original Task, including task-local values, cooperative cancellation, and executor preferences. Calling `unsafeInvoke` restores the Swift caller's executor after native completion.
 

@@ -10,9 +10,8 @@ package enum ObjCReplacementError: Error, Equatable {
     case expectedInitializer
 }
 
-// A runtime-scoped frame keeps the Swift 6.3 boundary usable without requiring
-// experimental lifetime features in consumer modules. No frame memory is read
-// after expiry, or from a thread other than the native callback's caller.
+// Callers can keep a copy of the invocation after the native callback
+// returns. Check both its lifetime and its original thread before access.
 private final class ObjCReplacementFrame {
     private let lock = NSLock()
     private var pointer: OpaquePointer?
