@@ -115,6 +115,9 @@ package final class RuntimeSymbolResolver: Sendable {
     package var hasSharedCacheWaiters: Bool {
         cachedSymbolIndexes.contains(where: \.hasSharedCacheWaiters)
     }
+    package var cachedSharedCacheReader: AnyObject? {
+        state.withLock { $0.lookups.sharedCache }
+    }
     package var cachedSymbolIndexes: [SymbolIndex] {
         state.withLock { Array($0.lookups.indexes.values) }
     }
@@ -1267,12 +1270,34 @@ package final class RuntimeSymbolResolver: Sendable {
         into candidates: [SymbolIndex],
         relatedQueries: [SymbolQuery] = []
     ) {
-        let missing = candidates.indices
-            .filter { !candidates[$0].hasSharedCacheSymbols(for: query) }
-            .map { ($0, !candidates[$0].hasSharedSwiftFallback) }
-        // Discovery can enter dyld. Only scans of captured sources become
-        // joinable, and each image/scope is independent of the rest of a batch.
-        let cache = SharedCacheSymbols()
+        let missing = candidates.compactMap { index -> (SymbolIndex, Bool)? in
+            guard !index.hasSharedCacheSymbols(for: query) else { return nil }
+            return (index, !index.hasSharedSwiftFallback)
+        }
+        guard !missing.isEmpty else { return }
+        let shared = state.withLock { state in
+            if let shared = state.lookups.sharedCache { return shared }
+            let shared = SharedCacheReader()
+            state.lookups.sharedCache = shared
+            return shared
+        }
+
+        shared.withSymbols { cache in
+            loadSharedCacheSymbols(
+                for: query,
+                into: missing,
+                relatedQueries: relatedQueries,
+                using: cache
+            )
+        }
+    }
+
+    private func loadSharedCacheSymbols(
+        for query: SymbolQuery,
+        into missing: [(SymbolIndex, Bool)],
+        relatedQueries: [SymbolQuery],
+        using cache: SharedCacheSymbols
+    ) {
         func capture(
             _ index: SymbolIndex,
             source: SharedCacheSymbols.Source
@@ -1286,8 +1311,7 @@ package final class RuntimeSymbolResolver: Sendable {
             #endif
             return cache.capture(in: index.image, source: source)
         }
-        for (position, includeFallback) in missing {
-            let index = candidates[position]
+        for (index, includeFallback) in missing {
             if index.hasSharedCacheSymbols(for: query) { continue }
             let related = relatedQueries.filter { !index.hasSharedCacheSymbols(for: $0) }
             var symbols: [IndexedSymbol] = []
@@ -1373,10 +1397,23 @@ package final class RuntimeSymbolResolver: Sendable {
         let source: ResolvedSymbol.Source
     }
 
+    private final class SharedCacheReader: Sendable {
+        private let symbols = Mutex(SharedCacheSymbols())
+
+        func withSymbols(_ load: (SharedCacheSymbols) -> Void) {
+            // Discovery can enter dyld and reenter this resolver. Keep the reader
+            // exclusive through extraction, but never wait for another lookup.
+            if symbols.withLockIfAvailable({ load($0) }) == nil {
+                load(SharedCacheSymbols())
+            }
+        }
+    }
+
     private struct LookupIndexes {
         var indexes: [NativeImageIdentity: SymbolIndex] = [:]
         var queries: [NativeDeclaration: SymbolQuery] = [:]
-        var isEmpty: Bool { indexes.isEmpty && queries.isEmpty }
+        var sharedCache: SharedCacheReader?
+        var isEmpty: Bool { indexes.isEmpty && queries.isEmpty && sharedCache == nil }
     }
 
     private struct ResolutionState {
