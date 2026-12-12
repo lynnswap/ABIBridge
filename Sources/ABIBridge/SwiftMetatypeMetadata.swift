@@ -6,7 +6,7 @@ typealias SwiftMetatypeMetadata = RuntimeMetatypeMetadata
 
 extension RuntimeMetatypeMetadata {
     func valueType<Value>(for type: Value.Type, thin: Bool? = nil) throws -> CValueType {
-        try withRuntimeErrors { CValueType(try runtimeValueType(for: type, thin: thin)) }
+        CValueType(try runtimeValueType(for: type, thin: thin))
     }
 }
 

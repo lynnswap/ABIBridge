@@ -60,7 +60,7 @@ struct SwiftImportedFunctionHookTests {
                 &failure
             )
         else {
-            context.release(); throw consumeNativeCallFailure(failure)
+            context.release(); throw consumeRuntimeCallFailure(failure)
         }
         defer { ABIReleaseSwiftAsyncClosureCallback(callback) }
         let entry = try SwiftAsyncEntry(
@@ -2672,8 +2672,8 @@ struct SwiftImportedFunctionHookTests {
             ),
             in: fixture.callerScope
         )
-        let selection = try ImportedFunctionSelection(
-            resolver: SymbolResolver(),
+        let selection = try RuntimeImportedFunctionSelection(
+            resolver: RuntimeSymbolResolver(),
             declaration: target.symbol.declaration,
             importer: fixture.callerScope,
             provider: nil,
@@ -3018,7 +3018,7 @@ private final class AsyncRawFrameProbe: @unchecked Sendable {
                     &value,
                     &failure
                 )
-            else { throw consumeNativeCallFailure(failure) }
+            else { throw consumeRuntimeCallFailure(failure) }
             #expect(value == expected)
             try signature.prepareIncoming(call)
             self.call = call
@@ -3059,7 +3059,7 @@ private final class AsyncRawFrameProbe: @unchecked Sendable {
                     signature.result.size,
                     &failure
                 )
-            else { throw consumeNativeCallFailure(failure) }
+            else { throw consumeRuntimeCallFailure(failure) }
         } catch {
             Issue.record(error)
             var result: Int64 = 0

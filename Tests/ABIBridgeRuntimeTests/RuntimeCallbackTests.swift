@@ -69,7 +69,7 @@ struct RuntimeCallbackTests {
                     resolver: CallSymbols.resolver
                 )
                 Issue.record("An unsupported protocol shape was accepted: \(name)")
-            } catch RuntimeResolutionError.unsupportedDeclaration {
+            } catch ABIResolutionError.unsupportedDeclaration {
             }
         }
     }
@@ -84,7 +84,7 @@ struct RuntimeCallbackTests {
             resolver: CallSymbols.resolver
         )
         let type = try RuntimeSwiftProtocolClass.prepare(descriptor: descriptor)
-        #expect(throws: RuntimeResolutionError.self) {
+        #expect(throws: ABIResolutionError.self) {
             try type.register(witnesses: [], retaining: [])
         }
         let metadata = unsafeBitCast(type.metadata, to: UnsafeRawPointer.self)
@@ -167,7 +167,7 @@ struct RuntimeCallbackTests {
         #expect(
             try type.register(witnesses: [.init(interface: sameABI)], retaining: []) === registered
         )
-        #expect(throws: RuntimeResolutionError.self) {
+        #expect(throws: ABIResolutionError.self) {
             try type.register(
                 witnesses: [.init(interface: sameABI, consumesReceiver: true)],
                 retaining: []
@@ -177,7 +177,7 @@ struct RuntimeCallbackTests {
             result: RuntimeValueType(scalar: ABIValueVoid),
             parameters: [word, word]
         )
-        #expect(throws: RuntimeResolutionError.self) {
+        #expect(throws: ABIResolutionError.self) {
             try type.register(witnesses: [.init(interface: differentABI)], retaining: [])
         }
         weak var observed: CallbackValue?

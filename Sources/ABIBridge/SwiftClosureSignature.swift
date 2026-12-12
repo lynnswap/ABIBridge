@@ -118,7 +118,7 @@ func swiftClosureTypeHash(_ type: Any.Type) throws -> String {
             // Only arm64e hashes the declaration. Elsewhere the description
             // identifies the type when two closure plans are compared, which
             // its runtime name also does.
-            guard !RuntimePointerAuthentication.isEnabled else { throw error }
+            guard !NativePointerAuthentication.isEnabled else { throw error }
         }
     }
     return "$s" + name
@@ -763,7 +763,7 @@ final class SwiftNativeClosureAdapter: Sendable {
                     &failure
                 )
             else {
-                throw consumeNativeCallFailure(failure, domain: "ABIBridge.SwiftClosure")
+                throw consumeRuntimeCallFailure(failure, domain: "ABIBridge.SwiftClosure")
             }
             entry = .synchronous(try SwiftClosureCallbackOwner(handle: handle))
         case .asynchronous(let interface, _):
@@ -819,7 +819,7 @@ final class SwiftNativeClosureAdapter: Sendable {
                     &failure
                 )
             else {
-                throw consumeNativeCallFailure(failure, domain: "ABIBridge.SwiftAsyncClosure")
+                throw consumeRuntimeCallFailure(failure, domain: "ABIBridge.SwiftAsyncClosure")
             }
             entry = .asynchronous(try SwiftAsyncClosureCallbackOwner(handle: handle))
         }

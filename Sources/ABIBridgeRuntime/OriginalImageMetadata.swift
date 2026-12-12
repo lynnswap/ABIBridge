@@ -4,11 +4,11 @@ import MachOKit
 import Darwin
 
 package struct OriginalImageMetadata {
-    package let image: RuntimeImage
+    package let image: NativeImage
     package let file: MachOFile
     let preferredLoadAddress: UInt64
 
-    package init(image: RuntimeImage) throws {
+    package init(image: NativeImage) throws {
         self.image = image
         let macho = MachOImage(
             ptr: UnsafePointer<mach_header>(bitPattern: UInt(image.identity.headerAddress))!
@@ -20,7 +20,7 @@ package struct OriginalImageMetadata {
             case .fat(let file): files = try file.machOFiles()
             }
         } catch {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "Original file for \(image.path) is unavailable: \(error)"
             )
         }
@@ -31,12 +31,12 @@ package struct OriginalImageMetadata {
                     && file.loadCommands.info(of: LoadCommand.uuid)?.uuid == uuid
             })
         else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "Original file does not match the loaded image: \(image.path)"
             )
         }
         guard let preferred = file.preferredLoadAddress else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "No preferred load address for \(image.path)"
             )
         }
@@ -91,14 +91,14 @@ package struct OriginalImageMetadata {
                 read < 0
                 ? NSError(domain: NSPOSIXErrorDomain, code: Int(errno)).localizedDescription
                 : "truncated original pointer bytes"
-            throw RuntimeResolutionError.metadataUnavailable(reason)
+            throw ABIResolutionError.metadataUnavailable(reason)
         }
         return data
     }
 
     package func chainedPointers() throws -> [Pointer] {
         guard let fixups = file.dyldChainedFixups, let starts = fixups.startsInImage else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "Original chained fixups are unavailable: \(image.path)"
             )
         }
@@ -321,7 +321,7 @@ package struct OriginalImageMetadata {
 
     package static func authentication(
         _ bind: any DyldChainedPointerContentBind
-    ) throws -> RuntimePointerAuthentication {
+    ) throws -> NativePointerAuthentication {
         if let auth = bind as? DyldChainedPtrArm64eAuthBind {
             return try schema(
                 key: Int32(auth.layout.key),
@@ -337,14 +337,14 @@ package struct OriginalImageMetadata {
             )
         }
         guard !bind.isAuth else {
-            throw RuntimeResolutionError.metadataUnavailable("Unknown authenticated bind")
+            throw ABIResolutionError.metadataUnavailable("Unknown authenticated bind")
         }
         return .unsigned
     }
 
     package static func authentication(
         _ rebase: any DyldChainedPointerContentRebase
-    ) throws -> RuntimePointerAuthentication {
+    ) throws -> NativePointerAuthentication {
         if let auth = rebase as? DyldChainedPtrArm64eAuthRebase {
             return try schema(
                 key: Int32(auth.layout.key),
@@ -353,7 +353,7 @@ package struct OriginalImageMetadata {
             )
         }
         guard !rebase.isAuth else {
-            throw RuntimeResolutionError.metadataUnavailable("Unknown authenticated rebase")
+            throw ABIResolutionError.metadataUnavailable("Unknown authenticated rebase")
         }
         return .unsigned
     }
@@ -362,14 +362,14 @@ package struct OriginalImageMetadata {
         key: Int32,
         discriminator: UInt,
         addressDiversity: Bool
-    ) throws -> RuntimePointerAuthentication {
-        guard let key = RuntimePointerAuthentication.Key(rawValue: key) else {
-            throw RuntimeResolutionError.metadataUnavailable("Unknown authentication key")
+    ) throws -> NativePointerAuthentication {
+        guard let key = NativePointerAuthentication.Key(rawValue: key) else {
+            throw ABIResolutionError.metadataUnavailable("Unknown authentication key")
         }
         return .signed(key: key, discriminator: discriminator, addressDiversity: addressDiversity)
     }
 
-    private func unavailable(_ message: String) -> RuntimeResolutionError {
+    private func unavailable(_ message: String) -> ABIResolutionError {
         .metadataUnavailable("Original fixups in \(image.path): \(message)")
     }
 }

@@ -4,14 +4,14 @@ import ABIBridgeCore.Backend
 package final class RuntimeImplementation: @unchecked Sendable {
     package let handle: OpaquePointer
     package let owner: (any Sendable)?
-    package let image: RuntimeImage?
+    package let image: NativeImage?
     package var function: ABIUnmanagedFunction { ABIVirtualCallTargetFunction(handle)! }
     package var generation: UInt64 { ABIVirtualCallTargetGeneration(handle) }
 
     package init?(
         bits: UInt,
         storage: UnsafeRawPointer,
-        authentication: RuntimePointerAuthentication,
+        authentication: NativePointerAuthentication,
         retaining owner: (any Sendable)?
     ) throws {
         var error: OpaquePointer?
@@ -31,7 +31,7 @@ package final class RuntimeImplementation: @unchecked Sendable {
         self.handle = handle
         self.owner = owner
         do {
-            image = try RuntimeImage.retaining(generation: ABIVirtualCallTargetGeneration(handle))
+            image = try NativeImage.retaining(generation: ABIVirtualCallTargetGeneration(handle))
         } catch { ABIReleaseVirtualCallTarget(handle); throw error }
     }
     package init(function: ABIUnmanagedFunction, retaining owner: (any Sendable)?) throws {
@@ -42,7 +42,7 @@ package final class RuntimeImplementation: @unchecked Sendable {
         self.handle = handle
         self.owner = owner
         do {
-            image = try RuntimeImage.retaining(generation: ABIVirtualCallTargetGeneration(handle))
+            image = try NativeImage.retaining(generation: ABIVirtualCallTargetGeneration(handle))
         } catch { ABIReleaseVirtualCallTarget(handle); throw error }
     }
     deinit { ABIReleaseVirtualCallTarget(handle) }

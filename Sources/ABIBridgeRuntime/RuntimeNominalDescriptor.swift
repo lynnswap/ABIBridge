@@ -2,7 +2,7 @@ import ABIBridgeCore
 
 package struct RuntimeNominalDescriptor: Sendable, Equatable {
     private let address: UInt
-    package let image: RuntimeImage?
+    package let image: NativeImage?
     package let name: String
 
     package init(address: UnsafeRawPointer) throws {
@@ -13,7 +13,7 @@ package struct RuntimeNominalDescriptor: Sendable, Equatable {
         name = String(cString: field.advanced(by: offset).assumingMemoryBound(to: CChar.self))
     }
 
-    package init(_ symbol: RuntimeSymbol) throws {
+    package init(_ symbol: ResolvedSymbol) throws {
         self = try unsafe symbol.withUnsafeAddress { try Self(address: $0) }
     }
 

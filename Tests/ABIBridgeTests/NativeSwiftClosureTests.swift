@@ -1341,7 +1341,7 @@ struct NativeSwiftClosureTests {
                     }
                     return message.contains("do not record conformances to marker protocols")
                 }
-                if RuntimePointerAuthentication.isEnabled {
+                if NativePointerAuthentication.isEnabled {
                     #expect(throws: ABIResolutionError.self, "\(name)") {
                         try swiftClosureTypeHash(type)
                     }
@@ -1484,7 +1484,7 @@ struct NativeSwiftClosureTests {
                     }
                     return message.contains("no anonymous context records the declaration")
                 }
-                if RuntimePointerAuthentication.isEnabled {
+                if NativePointerAuthentication.isEnabled {
                     #expect(throws: ABIResolutionError.self, "\(name)") {
                         try swiftClosureTypeHash(type)
                     }

@@ -3,12 +3,20 @@ import ABIBridgeCore.Backend
 import Foundation
 import Synchronization
 
-package enum RuntimeImageSelector: Hashable, Sendable {
+/// Selects images for declaration lookup or loaded-image inspection.
+///
+/// Resolution may acquire an explicitly selected image according to its loading policy. Catalog enumeration always remains loaded-only.
+public enum ImageSelector: Hashable, Sendable {
+    /// Search loaded images whose lifetime can currently be retained. Competing available definitions are reported as ambiguous.
     case automatic
+    /// Match a framework by its name without the framework suffix.
     case framework(named: String)
+    /// Match an executable image path, resolving filesystem symlinks when available.
     case path(URL)
+    /// A dyld path spelling, including @rpath, @loader_path, or @executable_path. Relative loader paths use the image containing ABIBridge's native loader call, not the source location of an async Swift caller.
     case installName(String)
-    case image(RuntimeImage)
+    /// An image the caller already retains. Only this load of the image is searched; the loading policy decides whether dyld is asked to acquire and initialize it again. A hook's `from:` filter rejects it, because an importer records its dependency by name.
+    case image(NativeImage)
 
     package func validateTarget() throws {
         switch self {
@@ -17,22 +25,25 @@ package enum RuntimeImageSelector: Hashable, Sendable {
             guard !name.isEmpty, !name.utf8.contains(0), !name.contains("/"), name != ".",
                 name != ".."
             else {
-                throw RuntimeResolutionError.invalidImageTarget(name)
+                throw ABIResolutionError.invalidImageTarget(name)
             }
         case .path(let url):
             guard url.isFileURL, !url.path.utf8.contains(0) else {
-                throw RuntimeResolutionError.invalidImageTarget(url.absoluteString)
+                throw ABIResolutionError.invalidImageTarget(url.absoluteString)
             }
         case .installName(let name):
             guard !name.isEmpty, !name.utf8.contains(0) else {
-                throw RuntimeResolutionError.invalidImageTarget(name)
+                throw ABIResolutionError.invalidImageTarget(name)
             }
         }
     }
 }
 
-package enum RuntimeImageLoadingPolicy: Int32, Hashable, Sendable {
+/// Controls whether resolution can acquire an explicitly selected image.
+public enum ImageLoadingPolicy: Int32, Hashable, Sendable {
+    /// Use dyld to acquire and initialize an explicit target. Automatic search still considers only images already present in the catalog.
     case ifNeeded = 0
+    /// Search existing images without requesting loading or initialization.
     case loadedOnly = 1
 }
 
@@ -52,21 +63,24 @@ enum RuntimeImagePathIdentity: Equatable, Sendable {
     }
 }
 
-package struct RuntimeImage: Hashable, Sendable {
-    package init(identity: RuntimeImageIdentity, path: String, lease: RuntimeImageLease) {
+/// A loaded image retained for the lifetime of this handle and its symbols.
+public struct NativeImage: Hashable, Sendable {
+    /// The identity of this particular load.
+    public let identity: NativeImageIdentity
+    /// The executable path reported by dyld.
+    public let path: String
+    package let lease: RuntimeImageLease
+
+    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.identity == rhs.identity }
+    public func hash(into hasher: inout Hasher) { hasher.combine(identity) }
+
+    package init(identity: NativeImageIdentity, path: String, lease: RuntimeImageLease) {
         self.identity = identity; self.path = path; self.lease = lease
     }
 
-    package let identity: RuntimeImageIdentity
-    package let path: String
-    package let lease: RuntimeImageLease
-
-    package static func == (lhs: Self, rhs: Self) -> Bool { lhs.identity == rhs.identity }
-    package func hash(into hasher: inout Hasher) { hasher.combine(identity) }
-
     package static func opening(
         path: String,
-        loading: RuntimeImageLoadingPolicy = .ifNeeded
+        loading: ImageLoadingPolicy = .ifNeeded
     ) throws -> Self {
         var failure: OpaquePointer?
         let handle = path.withCString { ABIOpenImage($0, loading == .ifNeeded, &failure) }
@@ -82,7 +96,7 @@ package struct RuntimeImage: Hashable, Sendable {
     package static func retaining(generation: UInt64) throws -> Self? {
         guard generation != 0 else { return nil }
         guard let handle = ABIAcquireImageLease(generation) else {
-            throw RuntimeResolutionError.imageUnavailable
+            throw ABIResolutionError.imageUnavailable
         }
         let snapshot = RuntimeImageSnapshot(ABIImageLeaseGetInfo(handle))
         return Self(
@@ -98,16 +112,16 @@ package struct RuntimeImage: Hashable, Sendable {
         target: String
     ) throws -> Self {
         guard let handle else {
-            guard let failure else { throw RuntimeResolutionError.imageUnavailable }
+            guard let failure else { throw ABIResolutionError.imageUnavailable }
             defer { ABIReleaseResolutionFailure(failure) }
             let message = String(cString: ABIResolutionFailureGetMessage(failure))
             switch ABIResolutionFailureGetCode(failure) {
-            case Int32(ABIFailureImageNotLoaded): throw RuntimeResolutionError.imageNotLoaded
+            case Int32(ABIFailureImageNotLoaded): throw ABIResolutionError.imageNotLoaded
             case Int32(ABIFailureImageLoadFailed):
-                throw RuntimeResolutionError.imageLoadFailed(target: target, message: message)
-            case Int32(ABIFailureImageChanged): throw RuntimeResolutionError.imageChanged
-            case Int32(ABIFailureImageUnavailable): throw RuntimeResolutionError.imageUnavailable
-            default: throw RuntimeResolutionError.metadataUnavailable(message)
+                throw ABIResolutionError.imageLoadFailed(target: target, message: message)
+            case Int32(ABIFailureImageChanged): throw ABIResolutionError.imageChanged
+            case Int32(ABIFailureImageUnavailable): throw ABIResolutionError.imageUnavailable
+            default: throw ABIResolutionError.metadataUnavailable(message)
             }
         }
         let snapshot = RuntimeImageSnapshot(ABIImageLeaseGetInfo(handle))
@@ -120,7 +134,7 @@ package struct RuntimeImage: Hashable, Sendable {
 }
 
 // Immutable native lease; dyld's reference counting is thread-safe. Releasing
-// this reference never invalidates another RuntimeImage that shares the lease.
+// this reference never invalidates another NativeImage that shares the lease.
 package final class RuntimeImageLease: @unchecked Sendable {
     package let handle: OpaquePointer
     package init(_ handle: OpaquePointer) { self.handle = handle }
@@ -130,7 +144,7 @@ package final class RuntimeImageLease: @unchecked Sendable {
 package struct RuntimeImageCatalogSnapshot: Sendable {
     package let revision: UInt64
     package let images: [RuntimeImageSnapshot]
-    package let imageIdentities: Set<RuntimeImageIdentity>
+    package let imageIdentities: Set<NativeImageIdentity>
 
     package init(revision: UInt64, images: [RuntimeImageSnapshot]) {
         self.revision = revision
@@ -141,12 +155,12 @@ package struct RuntimeImageCatalogSnapshot: Sendable {
 
 package struct RuntimeImageSnapshot: Sendable {
     private static let cachedCatalog = Mutex<RuntimeImageCatalogSnapshot?>(nil)
-    package let identity: RuntimeImageIdentity
+    package let identity: NativeImageIdentity
     package let path: String
 
     package init(_ info: ABIImageInfo) {
         let uuid = UUID(uuid: info.uuid)
-        identity = RuntimeImageIdentity(
+        identity = NativeImageIdentity(
             headerAddress: UInt64(info.header),
             slide: Int64(info.slide),
             loadGeneration: info.generation,
@@ -156,7 +170,7 @@ package struct RuntimeImageSnapshot: Sendable {
     }
 
     package static func matching(
-        _ selector: RuntimeImageSelector,
+        _ selector: ImageSelector,
         in snapshots: [Self]
     ) throws -> [Self] {
         switch selector {
@@ -164,12 +178,12 @@ package struct RuntimeImageSnapshot: Sendable {
         case .image(let image): return snapshots.filter { $0.identity == image.identity }
         case .installName(let name):
             guard !name.isEmpty, !name.utf8.contains(0) else {
-                throw RuntimeResolutionError.invalidImageTarget(name)
+                throw ABIResolutionError.invalidImageTarget(name)
             }
             do {
-                let image = try RuntimeImage.opening(path: name, loading: .loadedOnly)
+                let image = try NativeImage.opening(path: name, loading: .loadedOnly)
                 return snapshots.filter { $0.identity == image.identity }
-            } catch RuntimeResolutionError.imageNotLoaded { return [] }
+            } catch ABIResolutionError.imageNotLoaded { return [] }
         case .path(let url):
             let resolved = url.resolvingSymlinksInPath()
             let name = Array(resolved.lastPathComponent.utf8)
@@ -218,23 +232,23 @@ package struct RuntimeImageSnapshot: Sendable {
             && information.st_mode & S_IFMT == S_IFLNK
     }
 
-    package func retain() throws -> RuntimeImage {
+    package func retain() throws -> NativeImage {
         guard let handle = ABIAcquireImageLease(identity.loadGeneration) else {
             // Add-image notification precedes initializers. RTLD_NOLOAD on a
             // different thread may refuse that still-registered generation.
             if try Self.current().contains(where: { $0.identity == identity }) {
-                throw RuntimeResolutionError.imageUnavailable
+                throw ABIResolutionError.imageUnavailable
             }
-            throw RuntimeResolutionError.imageChanged
+            throw ABIResolutionError.imageChanged
         }
-        return RuntimeImage(identity: identity, path: path, lease: RuntimeImageLease(handle))
+        return NativeImage(identity: identity, path: path, lease: RuntimeImageLease(handle))
     }
 
     package static func current() throws -> [Self] { try catalog().images }
 
     package static func catalog() throws -> RuntimeImageCatalogSnapshot {
         guard let list = ABICopyLoadedImages() else {
-            throw RuntimeResolutionError.imageUnavailable
+            throw ABIResolutionError.imageUnavailable
         }
         defer { ABIReleaseImageList(list) }
         let revision = ABIImageListGetRevision(list)
@@ -292,10 +306,32 @@ package enum FrameworkImages {
     }
 }
 
-package struct RuntimeSymbol: Sendable {
+/// A native symbol together with the image that keeps its address valid.
+///
+/// Resolution establishes the containing storage and image identity. It does not establish a function signature, object layout, or ownership convention. See <doc:SymbolLookup> for lookup precedence and lifetime rules.
+public struct ResolvedSymbol: Sendable {
+    /// The symbol metadata source used for this result.
+    public enum Source: String, Sendable {
+        /// The loaded image's symbol table or exports.
+        case image
+        /// Local symbol metadata from the matching dyld shared cache.
+        case sharedCache
+    }
+
+    /// The declaration whose name and storage requirements matched.
+    public let declaration: NativeDeclaration
+    /// The retained image containing the symbol.
+    public let image: NativeImage
+    /// The containing section; this is not the size of the function or value.
+    public let sectionRange: Range<UInt64>
+    /// Where the resolver found the symbol metadata.
+    public let source: Source
+    package let address: UInt64
+    package let linkageName: String
+
     package init(
-        declaration: RuntimeDeclaration,
-        image: RuntimeImage,
+        declaration: NativeDeclaration,
+        image: NativeImage,
         sectionRange: Range<UInt64>,
         source: Source,
         address: UInt64,
@@ -305,19 +341,14 @@ package struct RuntimeSymbol: Sendable {
         self.source = source; self.address = address; self.linkageName = linkageName
     }
 
-    package enum Source: String, Sendable {
-        case image
-        case sharedCache
-    }
-
-    package let declaration: RuntimeDeclaration
-    package let image: RuntimeImage
-    package let sectionRange: Range<UInt64>
-    package let source: Source
-    package let address: UInt64
-    package let linkageName: String
-
-    @unsafe package func withUnsafeAddress<Result: ~Copyable>(
+    /// Borrows the symbol address while retaining its image.
+    ///
+    /// The address must not escape the closure. Calling it requires a compatible ABI, argument lifetimes, and function-pointer authentication where required. This method supplies a raw address and does not perform authentication. Reading data requires knowledge of the actual value's layout and size.
+    ///
+    /// - Parameter body: A synchronous operation using the borrowed address.
+    /// - Returns: The result produced by the closure.
+    /// - Throws: Any error thrown by the closure.
+    @unsafe public func withUnsafeAddress<Result: ~Copyable>(
         _ body: (UnsafeRawPointer) throws -> Result
     ) rethrows -> Result {
         try withExtendedLifetime(image) {

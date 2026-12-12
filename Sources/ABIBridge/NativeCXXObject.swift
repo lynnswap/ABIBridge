@@ -180,7 +180,7 @@ public final class NativeCXXObject {
     ) throws -> NativeBoundCXXMethod<Result, repeat each Argument> {
         let member = request.declaration
         let declaration = NativeDeclaration(name: typeName + "::" + member.name, language: .cxx)
-        let symbol = try runtime.resolver.resolve(declaration, in: scope, loading: loading)
+        let symbol = try runtime.resolver.runtime.resolve(declaration, in: scope, loading: loading)
         let method = try NativeCXXMethod<Result, repeat each Argument>(
             target: .symbol(symbol),
             adapter: member.adapter
@@ -202,7 +202,11 @@ public final class NativeCXXObject {
         let scope = scope
         let loading = loading
         let prepared = try await NativePreparation.run {
-            let symbol = try runtime.resolver.resolve(declaration, in: scope, loading: loading)
+            let symbol = try runtime.resolver.runtime.resolve(
+                declaration,
+                in: scope,
+                loading: loading
+            )
             let call: CFunctionCall<Result, repeat each Argument> = try prepareCXXCall(
                 adapter: member.adapter
             )

@@ -50,7 +50,7 @@ public final class ABIRuntime: Sendable {
     public func resolveImagesAndWait(
         matching selector: ImageSelector = .automatic
     ) throws -> [NativeImage] {
-        try resolver.images(matching: selector)
+        try resolver.runtime.images(matching: selector)
     }
 
     /// Returns retained handles for matching loaded images on a worker queue.
@@ -78,7 +78,11 @@ public final class ABIRuntime: Sendable {
         in selector: ImageSelector = .automatic,
         loading: ImageLoadingPolicy = .ifNeeded
     ) throws -> ResolvedSymbol {
-        try resolver.resolve(request.declaration.declaration, in: selector, loading: loading)
+        try resolver.runtime.resolve(
+            request.declaration.declaration,
+            in: selector,
+            loading: loading
+        )
     }
 
     /// Resolves a requirement with aliases and ordered image fallback.
@@ -88,7 +92,7 @@ public final class ABIRuntime: Sendable {
     /// - Returns: The first found declaration's symbol, retaining its image.
     /// - Throws: The lookup failure; ambiguity and invalid storage stop fallback.
     public func resolveAndWait(_ request: NativeSymbolRequest) throws -> ResolvedSymbol {
-        try resolver.resolve(request)
+        try resolver.runtime.resolve(request)
     }
 
     /// Resolves independent requirements, preserving input order and partial success.
@@ -99,7 +103,7 @@ public final class ABIRuntime: Sendable {
     public func resolveAndWait(
         _ requests: [NativeSymbolRequest]
     ) -> [Result<ResolvedSymbol, any Error>] {
-        resolver.resolve(requests)
+        resolver.runtime.resolve(requests)
     }
 
     /// Finds a declaration on a worker, performing or joining its required preparation.
@@ -186,7 +190,7 @@ public final class ABIRuntime: Sendable {
             swiftResolutionCache.removeCachedResults(in: caches)
         }
         if caches.contains(.swiftTypes) { swiftTypeCache.removeCachedResults() }
-        if caches.contains(.symbolLookup) { resolver.removeCachedResults() }
+        if caches.contains(.symbolLookup) { resolver.runtime.removeCachedResults() }
     }
 
 }

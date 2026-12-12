@@ -36,10 +36,10 @@ extension SymbolResolver {
         entry: SwiftEntry,
         importer: ImageSelector,
         provider: ImageSelector?
-    ) async throws -> ImportedFunctionSelection {
+    ) async throws -> RuntimeImportedFunctionSelection {
         try await NativePreparation.run {
-            try ImportedFunctionSelection(
-                resolver: self,
+            try RuntimeImportedFunctionSelection(
+                resolver: self.runtime,
                 declaration: entry.declaration,
                 symbols: entry.importedSymbols,
                 importer: importer,

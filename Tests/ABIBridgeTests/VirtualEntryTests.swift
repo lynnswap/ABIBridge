@@ -137,7 +137,7 @@ struct VirtualEntryTests {
         _ kind: Int32
     ) throws -> UnsafeMutableRawPointer {
         let resolver = SymbolResolver()
-        let symbol = try resolver.resolve(
+        let symbol = try resolver.runtime.resolve(
             .init(name: function, language: .c),
             in: .path(library.libraryURL),
             loading: .loadedOnly
@@ -249,7 +249,7 @@ struct VirtualEntryTests {
             using: runtime
         )
         weak var originalLease = entry?.image?.lease
-        let target = try SymbolResolver().resolve(
+        let target = try RuntimeSymbolResolver().resolve(
             .init(name: "ABINamedReplacement", language: .c),
             in: .path(replacement.libraryURL)
         )
@@ -349,7 +349,7 @@ struct VirtualEntryTests {
         )
         defer { library.cleanup() }
         let resolver = SymbolResolver()
-        let symbol = try resolver.resolve(
+        let symbol = try resolver.runtime.resolve(
             .init(name: "ABIFoldedTable", language: .c, kind: .data),
             in: .path(library.libraryURL)
         )

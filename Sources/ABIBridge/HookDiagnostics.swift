@@ -110,7 +110,7 @@ func hookDescription(
         } else {
             let raw = declaration.nameForm == .linker ? "_" + declaration.name : declaration.name
             name =
-                DeclarationKey.demangle(raw, language: declaration.language.runtimeValue)
+                DeclarationKey.demangle(raw, language: declaration.language)
                 ?? declaration.name
         }
     } else {

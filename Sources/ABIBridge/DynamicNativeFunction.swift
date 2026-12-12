@@ -67,7 +67,7 @@ public struct DynamicNativeFunction: Sendable {
                             &failure
                         )
                     }
-                    guard success else { throw consumeNativeCallFailure(failure) }
+                    guard success else { throw consumeRuntimeCallFailure(failure) }
                 }
             }
         }
@@ -161,7 +161,7 @@ extension ABIRuntime {
     ) throws -> DynamicNativeFunction {
         let declaration = request.declaration
         return try DynamicNativeFunction(
-            symbol: resolver.resolve(
+            symbol: resolver.runtime.resolve(
                 declaration.nativeDeclaration,
                 in: scope,
                 loading: loading

@@ -542,7 +542,7 @@ struct SwiftHookCallbackSignature<Result, each Argument>: Sendable {
                             &error
                         )
                     else {
-                        throw consumeNativeCallFailure(error)
+                        throw consumeRuntimeCallFailure(error)
                     }
                     _ = try plan.initializeResult(storage)
                     return storage
@@ -693,7 +693,7 @@ final class SwiftHookSignature: @unchecked Sendable {
                     )
                 }
             guard success else {
-                throw consumeNativeCallFailure(error)
+                throw consumeRuntimeCallFailure(error)
             }
             return value
         }
@@ -877,7 +877,7 @@ final class SwiftHookSignature: @unchecked Sendable {
                 ABISwiftIncomingProceed(call, $0.baseAddress, $0.count, context, &error)
             }
         }
-        guard ok else { throw consumeNativeCallFailure(error) }
+        guard ok else { throw consumeRuntimeCallFailure(error) }
         invoked = true
         encoded?.finishInvocation()
         for (value, consumes) in zip(values, consumedArguments) where consumes {
@@ -965,7 +965,7 @@ final class SwiftHookSignature: @unchecked Sendable {
                 &error
             )
         }
-        guard let invocation else { throw consumeNativeCallFailure(error) }
+        guard let invocation else { throw consumeRuntimeCallFailure(error) }
         defer {
             withExtendedLifetime((values, consumedValue, encoded)) {
                 ABIReleaseSwiftAsyncInvocation(invocation)

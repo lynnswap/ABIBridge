@@ -55,9 +55,9 @@ package enum RuntimeUniquedRecord: Hashable {
     ///   that the runtime identifies by their contents. Competing definitions
     ///   also return nil when their storage is too short for comparison; their
     ///   symbol alone leaves them ambiguous.
-    /// - Throws: `RuntimeResolutionError.ambiguousDeclaration`, naming each
+    /// - Throws: `ABIResolutionError.ambiguousDeclaration`, naming each
     ///   definition, when the runtime tells the records apart.
-    package static func representative(of definitions: [RuntimeSymbol]) throws -> RuntimeSymbol? {
+    package static func representative(of definitions: [ResolvedSymbol]) throws -> ResolvedSymbol? {
         let records = Set(definitions.map(\.linkageName)).map(Self.init(linkageName:))
         guard let first = definitions.first, let record = records.first ?? nil,
             records.allSatisfy({ $0 == record })
@@ -68,7 +68,7 @@ package enum RuntimeUniquedRecord: Hashable {
             identified = identified && same
         }
         guard !identified else { return first }
-        throw RuntimeResolutionError.ambiguousDeclaration(
+        throw ABIResolutionError.ambiguousDeclaration(
             first.declaration,
             candidates: definitions.map(record.description(of:))
         )
@@ -80,7 +80,7 @@ package enum RuntimeUniquedRecord: Hashable {
     // https://github.com/swiftlang/swift/blob/swift-6.3-RELEASE/include/swift/ABI/Metadata.h
     private static let headerSize: UInt64 = 12
 
-    private func identifies(_ lhs: RuntimeSymbol, _ rhs: RuntimeSymbol) -> Bool? {
+    private func identifies(_ lhs: ResolvedSymbol, _ rhs: ResolvedSymbol) -> Bool? {
         guard Self.holdsHeader(lhs), Self.holdsHeader(rhs) else { return nil }
         return unsafe lhs.withUnsafeAddress { first in
             unsafe rhs.withUnsafeAddress { second in
@@ -102,12 +102,12 @@ package enum RuntimeUniquedRecord: Hashable {
         }
     }
 
-    private static func holdsHeader(_ definition: RuntimeSymbol) -> Bool {
+    private static func holdsHeader(_ definition: ResolvedSymbol) -> Bool {
         definition.sectionRange.contains(definition.address)
             && definition.sectionRange.upperBound - definition.address >= headerSize
     }
 
-    private func description(of definition: RuntimeSymbol) -> String {
+    private func description(of definition: ResolvedSymbol) -> String {
         let location = definition.image.path + " at 0x" + String(definition.address, radix: 16)
         guard self == .extendedExistentialShape, Self.holdsHeader(definition),
             let type = unsafe definition.withUnsafeAddress({

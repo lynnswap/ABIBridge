@@ -19,7 +19,7 @@ struct SwiftConformance {
 
 /// The candidates of a protocol member's requirement tier.
 struct SwiftRequirementCandidates {
-    var candidates: [SwiftCandidate]
+    var candidates: [RuntimeSwiftCandidate]
     /// The witnesses kept only to show which requirements the protocol
     /// declares: each serves another conformance than the lookup type's.
     var others: Set<String> = []
@@ -39,7 +39,7 @@ extension NativeSwiftType {
         -> ResolvedSymbol?
     {
         do {
-            return try resolver.resolve(
+            return try resolver.runtime.resolve(
                 NativeDeclaration(
                     name: "protocol descriptor for " + protocolName,
                     language: .swift,
@@ -80,11 +80,11 @@ extension NativeSwiftType {
         let conformingType: String
         if let conforming, ObjectIdentifier(conforming) != ObjectIdentifier(metadata) {
             let runtimeName = try swiftFunctionTypeName(conforming)
-            conformingType = try swiftTypeDeclarationName(
+            conformingType = try runtimeTypeDeclarationName(
                 conforming,
-                in: swiftClassImage(conforming, named: runtimeName, resolver: resolver),
+                in: runtimeClassImage(conforming, named: runtimeName, resolver: resolver.runtime),
                 suggestedName: runtimeName,
-                resolver: resolver
+                resolver: resolver.runtime
             )
         } else {
             conformingType = try declarationName()
@@ -92,7 +92,7 @@ extension NativeSwiftType {
         return SwiftConformance(
             table: table,
             descriptor: conformance,
-            image: try swiftImplementationImage(containing: conformance),
+            image: try runtimeImplementationImage(containing: conformance),
             conformingType: conformingType
         )
     }
@@ -111,15 +111,15 @@ extension NativeSwiftType {
         of requirement: SwiftMemberMatch,
         in protocolName: String,
         through conformance: SwiftConformance,
-        excluding found: [SwiftCandidate],
+        excluding found: [RuntimeSwiftCandidate],
         includingSharedCache: Bool
-    ) throws -> [SwiftCandidate] {
+    ) throws -> [RuntimeSwiftCandidate] {
         guard let image = conformance.image,
             let module = SwiftModuleFilter(conformance.conformingType)?.module,
             module != SwiftModuleFilter(protocolName)?.module
         else { return [] }
         let names = Set(found.lazy.filter { $0.symbol.image == image }.map(\.symbol.linkageName))
-        return try resolver.swiftMemberCandidates(
+        return try resolver.runtime.swiftMemberCandidates(
             requirement,
             owner: protocolName,
             in: image,
@@ -144,7 +144,7 @@ extension NativeSwiftType {
     /// conformances keeps one of them in `others`, which shows that the
     /// protocol declares it.
     func servingWitnesses(
-        _ candidates: [SwiftCandidate]
+        _ candidates: [RuntimeSwiftCandidate]
     ) throws
         -> SwiftRequirementCandidates
     {
@@ -158,7 +158,7 @@ extension NativeSwiftType {
         // does not conform.
         var conformances: [UnsafeRawPointer: UnsafeRawPointer?] = [:]
         var served: Set<String> = []
-        var others: [(requirement: String, witness: SwiftCandidate)] = []
+        var others: [(requirement: String, witness: RuntimeSwiftCandidate)] = []
         var result = SwiftRequirementCandidates(candidates: [])
         for candidate in candidates {
             guard case .witness(let conformanceName) = candidate.record.role,
@@ -262,7 +262,7 @@ extension NativeSwiftType {
         signature: SwiftFunctionSignature,
         considered: Set<String>,
         conformances: [UnsafeRawPointer: NativeImage],
-        accepts: (SwiftCandidate) throws -> Bool
+        accepts: (RuntimeSwiftCandidate) throws -> Bool
     ) throws {
         let protocolName = query.qualifier ?? displayed.name
         func undecided(_ reason: String) -> ABIResolutionError {
@@ -335,7 +335,7 @@ extension NativeSwiftType {
                 var checked = considered
                 // Checks a named requirement that the request can name and selection
                 // has not considered. The requirement's records state its kind.
-                func check(_ requirement: String, witness: SwiftCandidate?) throws {
+                func check(_ requirement: String, witness: RuntimeSwiftCandidate?) throws {
                     let name = DeclarationKey.demangle(requirement, language: .swift)
                     if let name,
                         let record = RuntimeSwiftDeclaration(linkageName: requirement),
@@ -371,7 +371,7 @@ extension NativeSwiftType {
                         initializer: match.initializer
                     )
                     let candidates = try servingWitnesses(
-                        resolver.swiftMemberCandidates(
+                        resolver.runtime.swiftMemberCandidates(
                             inheritedMatch,
                             owner: protocolName,
                             in: nil,
@@ -433,7 +433,7 @@ extension NativeSwiftType {
                         // the protocols inherited by the requested member's owner.
                         ABISwiftProtocolRequirementDescriptor(descriptor) == protocolAddress,
                         let image = try conformances[descriptor]
-                            ?? swiftImplementationImage(containing: descriptor)
+                            ?? runtimeImplementationImage(containing: descriptor)
                     else { continue }
                     let witnesses = resolver.swiftWitnesses(ofConformanceAt: descriptor, in: image)
                     guard !witnesses.isEmpty else { continue }
@@ -443,7 +443,7 @@ extension NativeSwiftType {
                     else { continue }
                     // A linker can fold several witnesses into one address. A slot
                     // holding it is named by each of them.
-                    var byAddress: [UnsafeRawPointer: [SwiftCandidate]] = [:]
+                    var byAddress: [UnsafeRawPointer: [RuntimeSwiftCandidate]] = [:]
                     for witness in witnesses {
                         unsafe witness.symbol.withUnsafeAddress {
                             byAddress[$0, default: []].append(witness)

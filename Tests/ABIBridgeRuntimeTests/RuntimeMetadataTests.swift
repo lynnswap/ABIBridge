@@ -34,7 +34,7 @@ struct RuntimeMetadataTests {
         #expect(inoutFunction.parameterFlags == [1])
         let actor = try RuntimeFunctionMetadata((@MainActor () -> Void).self)
         #expect(actor.globalActor == MainActor.self)
-        #expect(throws: RuntimeResolutionError.self) { try RuntimeFunctionMetadata(Int64.self) }
+        #expect(throws: ABIResolutionError.self) { try RuntimeFunctionMetadata(Int64.self) }
     }
 
     @Test func tupleOffsetsAndLabelsMatchCompilerStorage() throws {

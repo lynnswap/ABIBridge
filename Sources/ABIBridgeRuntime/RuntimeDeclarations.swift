@@ -1,25 +1,48 @@
 import Foundation
 
-package enum RuntimeLanguage: Sendable, Hashable {
+/// The source language of a native declaration.
+public enum NativeLanguage: Sendable, Hashable {
+    /// A Swift declaration, including its module qualification.
     case swift
-    case objectiveC
+    /// An Objective-C selector, interpreted through the Objective-C runtime.
+    case objc
+    /// A C linker name, without the leading Mach-O underscore.
     case c
+    /// A demangled C++ declaration.
     case cxx
 }
 
-package enum RuntimeSymbolKind: Sendable, Hashable {
+/// The storage expected at a native symbol's address.
+public enum NativeSymbolKind: Sendable, Hashable {
+    /// Code in a section marked as containing instructions.
     case function
+    /// Non-instruction storage, excluding thread-local descriptors and templates. This does not establish a value's layout.
     case data
+    /// Constant data holding a C++ virtual table.
     case vtable
 }
 
-package struct RuntimeImageIdentity: Sendable, Hashable {
-    package let headerAddress: UInt64
-    package let slide: Int64
-    package let loadGeneration: UInt64
-    package let uuid: UUID?
+/// Identifies one load of an image in the current process.
+///
+/// A generation distinguishes an unloaded image from a later image at the same address. Constructing this value does not acquire a loader reference.
+public struct NativeImageIdentity: Sendable, Hashable {
+    /// The address of the loaded Mach-O header.
+    public let headerAddress: UInt64
+    /// The displacement added to the image's unslid virtual addresses.
+    public let slide: Int64
+    /// The process-local generation assigned when the image was loaded.
+    public let loadGeneration: UInt64
+    /// The build UUID, when the image contains an LC_UUID command.
+    public let uuid: UUID?
 
-    package init(headerAddress: UInt64, slide: Int64, loadGeneration: UInt64, uuid: UUID? = nil) {
+    /// Creates an identity from information supplied by a loader.
+    ///
+    /// - Parameters:
+    ///   - headerAddress: The in-process Mach-O header address.
+    ///   - slide: The displacement from link-time virtual addresses.
+    ///   - loadGeneration: An identifier for this particular load.
+    ///   - uuid: The image's optional build UUID.
+    public init(headerAddress: UInt64, slide: Int64, loadGeneration: UInt64, uuid: UUID? = nil) {
         self.headerAddress = headerAddress
         self.slide = slide
         self.loadGeneration = loadGeneration
@@ -27,41 +50,70 @@ package struct RuntimeImageIdentity: Sendable, Hashable {
     }
 }
 
-package enum RuntimeSymbolNameForm: Int32, Sendable, Hashable {
+/// How a symbol name is represented, independently of its source language.
+public enum NativeSymbolNameForm: Int32, Sendable, Hashable {
+    /// A source-level declaration, interpreted using its language.
     case source = 0
+    /// An exact linker spelling, such as a mangled C++ or Swift name. Mach-O's leading underscore is added exactly once without inspecting the name.
     case linker = 1
+    /// An exact symbol-table spelling, including Mach-O's leading underscore.
     case machO = 2
 }
 
-package struct RuntimeDeclaration: Sendable, Hashable {
-    package let name: String
-    package let language: RuntimeLanguage
-    package let kind: RuntimeSymbolKind
-    package let nameForm: RuntimeSymbolNameForm
+/// A name, representation, language, and storage requirement for symbol lookup.
+///
+/// Prefer complete source-level declarations for C++ and Swift. Source lookup normalizes punctuation spacing while preserving identifier boundaries. Exact-name initializers bypass that normalization. A name alone does not determine calling convention or ownership. Equality and hashing preserve the name's UTF-8 bytes, even for canonically equivalent Unicode strings.
+public struct NativeDeclaration: Sendable, Hashable {
+    /// The name or complete declaration to match.
+    public let name: String
+    /// The language used for source lookup; metadata only for exact spellings.
+    public let language: NativeLanguage
+    /// The required storage kind.
+    public let kind: NativeSymbolKind
+    /// Whether the name is a source declaration or an exact native spelling.
+    public let nameForm: NativeSymbolNameForm
 
-    package init(
+    /// Describes a symbol to resolve.
+    ///
+    /// - Parameters:
+    ///   - name: A C name, demangled Swift/C++ declaration, or selector.
+    ///   - language: The declaration's source language.
+    ///   - kind: The storage requirement, defaulting to executable code.
+    public init(
         name: String,
-        language: RuntimeLanguage,
-        kind: RuntimeSymbolKind = .function
+        language: NativeLanguage,
+        kind: NativeSymbolKind = .function
     ) {
         self.init(name: name, language: language, kind: kind, nameForm: .source)
     }
 
-    package init(linkerName: String, language: RuntimeLanguage, kind: RuntimeSymbolKind = .function)
-    {
+    /// Describes an exact linker spelling without demangling or normalization.
+    ///
+    /// Use the source-level initializer for ordinary lookup. This escape hatch distinguishes ABI variants with identical demangled declarations.
+    /// - Parameters:
+    ///   - linkerName: The exact linker name; any existing underscore is preserved.
+    ///   - language: The declaration's source language, retained as metadata.
+    ///   - kind: The required storage kind.
+    public init(linkerName: String, language: NativeLanguage, kind: NativeSymbolKind = .function) {
         self.init(name: linkerName, language: language, kind: kind, nameForm: .linker)
     }
 
-    package init(machOName: String, language: RuntimeLanguage, kind: RuntimeSymbolKind = .function)
-    {
+    /// Describes the literal spelling stored in a Mach-O symbol table.
+    ///
+    /// No prefix is added or removed, and no name normalization is performed.
+    /// - Parameters:
+    ///   - machOName: The complete symbol-table spelling.
+    ///   - language: The declaration's source language, retained as metadata.
+    ///   - kind: The required storage kind.
+    public init(machOName: String, language: NativeLanguage, kind: NativeSymbolKind = .function) {
         self.init(name: machOName, language: language, kind: kind, nameForm: .machO)
     }
 
     package init(
         name: String,
-        language: RuntimeLanguage,
-        kind: RuntimeSymbolKind,
-        nameForm: RuntimeSymbolNameForm
+        language: NativeLanguage,
+        kind: NativeSymbolKind,
+        nameForm: NativeSymbolNameForm
     ) {
         self.name = name
         self.language = language
@@ -69,52 +121,74 @@ package struct RuntimeDeclaration: Sendable, Hashable {
         self.nameForm = nameForm
     }
 
-    package static func == (lhs: Self, rhs: Self) -> Bool {
+    public static func == (lhs: Self, rhs: Self) -> Bool {
         guard lhs.language == rhs.language, lhs.kind == rhs.kind, lhs.nameForm == rhs.nameForm
         else { return false }
         // Canonical string equality can merge distinct native symbol spellings.
         return lhs.name.utf8.elementsEqual(rhs.name.utf8)
     }
 
-    package func hash(into hasher: inout Hasher) {
+    public func hash(into hasher: inout Hasher) {
         hasher.combine(language)
         hasher.combine(kind)
         hasher.combine(nameForm)
         hasher.combine(Array(name.utf8))
     }
 
-    package init(vtableFor typeName: String) {
+    /// Describes a C++ vtable using its qualified source-level type name.
+    ///
+    /// The resolver supplies the descriptive symbol spelling. The resulting address is the vtable symbol, not an inferred address point or first slot.
+    /// - Parameter typeName: A qualified C++ type name, such as `Example::Renderer`.
+    public init(vtableFor typeName: String) {
         self.init(name: "vtable for \(typeName)", language: .cxx, kind: .vtable)
     }
 }
 
-package enum RuntimeResolutionError: Error, Sendable, Hashable {
+/// Failures encountered while locating images, declarations, or ABI information.
+public enum ABIResolutionError: Error, Sendable, Hashable {
+    /// The catalog or a registered image is not currently available for lookup.
     case imageUnavailable
+    /// No currently loaded image matches the requested scope.
     case imageNotLoaded
+    /// dyld could not acquire an explicit target. The original loader diagnostic is preserved.
     case imageLoadFailed(target: String, message: String)
+    /// More than one image matches a framework name; select a concrete path.
     case ambiguousImage(candidates: [String])
+    /// A target cannot be represented as a framework name or executable file URL.
     case invalidImageTarget(String)
-    case declarationNotFound(RuntimeDeclaration)
+    /// None of the available symbol sources contains the declaration.
+    case declarationNotFound(NativeDeclaration)
+    /// The receiver's Objective-C class hierarchy has no ivar with this name.
     case ivarNotFound(name: String, className: String)
-    case ambiguousDeclaration(RuntimeDeclaration, candidates: [String])
+    /// Multiple distinct definitions match; candidates identify the competing symbols or images.
+    case ambiguousDeclaration(NativeDeclaration, candidates: [String])
+    /// Available signature information disagrees with the requested signature.
     case signatureMismatch(SignatureMismatch)
 
-    package struct SignatureMismatch: Sendable, Hashable {
-        package enum Position: Sendable, Hashable {
+    /// Structured details about a requested signature that cannot be prepared.
+    public struct SignatureMismatch: Sendable, Hashable {
+        /// The part of the signature that disagrees with the available metadata.
+        public enum Position: Sendable, Hashable {
+            /// The complete signature, labels, layout, or calling convention.
             case signature
+            /// A zero-based explicit argument, excluding an implicit receiver.
             case argument(Int)
             case result
             case argumentCount
+            /// The implicit receiver, `self`.
             case receiver
         }
 
-        package let declaration: RuntimeDeclaration?
-        package let position: Position
-        package let expected: String
-        package let found: [String]
+        /// The original request, when the failure occurred during declaration lookup.
+        public let declaration: NativeDeclaration?
+        public let position: Position
+        /// The caller's requested type or other signature requirement.
+        public let expected: String
+        /// Available native encodings, signature descriptions, or diagnostics.
+        public let found: [String]
 
-        package init(
-            declaration: RuntimeDeclaration? = nil,
+        public init(
+            declaration: NativeDeclaration? = nil,
             position: Position = .signature,
             expected: String,
             found: [String]
@@ -125,20 +199,39 @@ package enum RuntimeResolutionError: Error, Sendable, Hashable {
             self.found = found
         }
 
-        package func inContext(_ declaration: RuntimeDeclaration, at position: Position) -> Self {
+        package func inContext(_ declaration: NativeDeclaration, at position: Position) -> Self {
+            .init(declaration: declaration, position: position, expected: expected, found: found)
+        }
+
+        package func at(_ position: Position) -> Self {
             .init(declaration: declaration, position: position, expected: expected, found: found)
         }
     }
+    /// The operation cannot interpret this kind of declaration.
+    ///
+    /// When Swift function or member lookup rejects a candidate for this
+    /// reason, the message begins with the candidate's declaration.
     case unsupportedDeclaration(String)
+    /// Requested native metadata is unavailable.
+    ///
+    /// When Swift function or member lookup rejects a candidate for this
+    /// reason, the message begins with the candidate's declaration.
     case metadataUnavailable(String)
+    /// An image was unloaded or replaced before a loader reference could be acquired.
     case imageChanged
+    /// A native address is null, unreadable, or outside the storage required by the operation.
     case invalidAddress
 }
 
-// The C interface reports these descriptions as failure messages, and
-// ABIResolutionError describes itself with them, so both say the same.
-extension RuntimeResolutionError: CustomStringConvertible {
-    package var description: String {
+extension ABIResolutionError: LocalizedError, CustomStringConvertible {
+    /// A message that names the image or declaration involved and the details
+    /// the case carries.
+    ///
+    /// A signature mismatch reports its position and what was expected and
+    /// found. ``unsupportedDeclaration(_:)`` and ``metadataUnavailable(_:)``
+    /// report their messages unchanged, including any missing evidence and
+    /// the ABI description to supply.
+    public var description: String {
         switch self {
         case .imageUnavailable:
             "The image catalog or a registered image is not currently available for lookup."
@@ -168,10 +261,22 @@ extension RuntimeResolutionError: CustomStringConvertible {
             "The address of the matching symbol does not hold the requested kind of storage."
         }
     }
+
+    /// The same message as ``description``.
+    public var errorDescription: String? { description }
+
+    /// The loader's diagnostic for ``imageLoadFailed(target:message:)``, or
+    /// nil for the other cases.
+    public var failureReason: String? {
+        guard case .imageLoadFailed(_, let message) = self else { return nil }
+        return message
+    }
 }
 
-extension RuntimeResolutionError.SignatureMismatch: CustomStringConvertible {
-    package var description: String {
+extension ABIResolutionError.SignatureMismatch: CustomStringConvertible {
+    /// A message that names the declaration, when known, the position, and
+    /// what was expected and found.
+    public var description: String {
         let subject =
             declaration.map { "\($0.name) does not match the requested signature" }
             ?? "The requested signature does not match"
@@ -192,7 +297,7 @@ extension RuntimeResolutionError.SignatureMismatch: CustomStringConvertible {
     }
 }
 
-extension RuntimeResolutionError.SignatureMismatch.Position {
+extension ABIResolutionError.SignatureMismatch.Position {
     /// Where the mismatch is, as a phrase that follows the signature.
     fileprivate var phrase: String {
         switch self {

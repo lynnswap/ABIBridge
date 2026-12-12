@@ -22,7 +22,7 @@ final class SwiftClosureCallbackOwner: Sendable {
         implementation = SwiftImplementation(runtime.implementation)
     }
     convenience init(handle: OpaquePointer) throws {
-        self.init(try withRuntimeErrors { try RuntimeSwiftClosureCallbackOwner(handle: handle) })
+        self.init(try RuntimeSwiftClosureCallbackOwner(handle: handle))
     }
 }
 

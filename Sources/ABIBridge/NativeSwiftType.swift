@@ -135,7 +135,7 @@ public final class NativeSwiftType: Sendable, Hashable {
     /// - Returns: A newly initialized value with this concrete enum type.
     /// - Throws: `NativeSwiftValueError` for an unknown or ambiguous name or a case requiring a payload; `ABIResolutionError` for an unsupported type or unavailable metadata.
     public func makeEnumCase(named caseName: String) throws -> NativeSwiftValue {
-        let enumeration = try withRuntimeErrors { try RuntimeEnumMetadata(metadata) }
+        let enumeration = try RuntimeEnumMetadata(metadata)
         let index = try enumeration.caseIndex(named: caseName)
         guard !enumeration.cases[index].hasPayload else {
             throw NativeSwiftValueError.enumCaseRequiresPayload(name: caseName)
@@ -154,9 +154,7 @@ public final class NativeSwiftType: Sendable, Hashable {
             owner: self,
             codeLifetime: codeLifetime
         )
-        try withRuntimeErrors {
-            try enumeration.initializeEmptyCase(at: index, in: storage.address)
-        }
+        try enumeration.initializeEmptyCase(at: index, in: storage.address)
         storage.assumeInitialized { ABISwiftDestroyValue(nativeMetadata, $0) }
         return NativeSwiftValue(storage: storage, type: self)
     }
@@ -258,12 +256,12 @@ public final class NativeSwiftType: Sendable, Hashable {
         payloadType: NativeSwiftType?,
         valueABIs: [NativeSwiftType: NativeType]
     ) throws -> (Int, Any.Type, SwiftRuntimeValueProjectionPlan) {
-        let enumeration = try withRuntimeErrors { try RuntimeEnumMetadata(metadata) }
+        let enumeration = try RuntimeEnumMetadata(metadata)
         let index = try enumeration.caseIndex(named: caseName)
         if let payloadType, !SwiftCopyability.accepts(payloadType.metadata) {
             throw NativeSwiftValueError.noncopyableType
         }
-        guard let expected = try withRuntimeErrors({ try enumeration.payloadType(at: index) })
+        guard let expected = try enumeration.payloadType(at: index)
         else {
             throw ABIResolutionError.unsupportedDeclaration(
                 "The enum case '\(caseName)' has no associated payload."
@@ -421,15 +419,13 @@ public final class NativeSwiftType: Sendable, Hashable {
             owner: self,
             codeLifetime: scratch.codeLifetime
         )
-        let enumeration = try withRuntimeErrors { try RuntimeEnumMetadata(metadata) }
-        try withRuntimeErrors {
-            try enumeration.initializeCase(
-                at: index,
-                in: storage.address,
-                taking: scratch.address,
-                payloadType: payloadType
-            )
-        }
+        let enumeration = try RuntimeEnumMetadata(metadata)
+        try enumeration.initializeCase(
+            at: index,
+            in: storage.address,
+            taking: scratch.address,
+            payloadType: payloadType
+        )
         scratch.relinquishValue()
         storage.assumeInitialized { ABISwiftDestroyValue(nativeMetadata, $0) }
         storage.retainResource(scratch)
@@ -488,11 +484,11 @@ public final class NativeSwiftType: Sendable, Hashable {
         if let cached = cachedDeclarationName.withLock({ $0 }) { return cached }
         // Runtime value construction retains metadata without scanning symbols.
         // A member lookup needs the declaration's uninstantiated owner name.
-        let resolved = try swiftTypeDeclarationName(
+        let resolved = try runtimeTypeDeclarationName(
             metadata,
             in: image,
             suggestedName: name,
-            resolver: resolver
+            resolver: resolver.runtime
         )
         return cachedDeclarationName.withLock { cached in
             if let cached { return cached }
@@ -698,12 +694,12 @@ public final class NativeSwiftType: Sendable, Hashable {
     /// - Parameter asynchronous: The requested effect. A slot
     ///   with another effect does not apply to the request.
     private func dispatchedEntry(
-        _ candidate: SwiftCandidate,
+        _ candidate: RuntimeSwiftCandidate,
         asynchronous: Bool
     ) throws -> SwiftEntry {
         var entry = candidate.entry
         if entry.record?.context != .protocolRequirement {
-            entry.dispatch = try SwiftClassDispatch(
+            entry.dispatch = try RuntimeClassDispatch(
                 metadata: metadata,
                 entry: entry,
                 resolver: resolver,
@@ -808,7 +804,7 @@ public final class NativeSwiftType: Sendable, Hashable {
             let memberOwner = query.owner(in: ownerName)
             // Prepares a candidate whose context applies to the request.
             func prepare(
-                _ candidate: SwiftCandidate,
+                _ candidate: RuntimeSwiftCandidate,
                 _ entry: SwiftEntry,
                 ignoringOwner: Bool = false
             ) throws -> SwiftGenericCallPlan? {
@@ -841,7 +837,7 @@ public final class NativeSwiftType: Sendable, Hashable {
                 unserved: [NativeDeclaration]
             ) {
                 var tier = SwiftRequirementCandidates(
-                    candidates: try resolver.swiftMemberCandidates(
+                    candidates: try resolver.runtime.swiftMemberCandidates(
                         match,
                         owner: memberOwner,
                         in: isProtocolMember || extensionsOnly ? nil : ownerImage,
@@ -996,12 +992,16 @@ public final class NativeSwiftType: Sendable, Hashable {
             }
             let runtimeName = try swiftFunctionTypeName(parent)
             ownerClass = parent
-            ownerImage = try swiftClassImage(parent, named: runtimeName, resolver: resolver)
-            ownerName = try swiftTypeDeclarationName(
+            ownerImage = try runtimeClassImage(
+                parent,
+                named: runtimeName,
+                resolver: resolver.runtime
+            )
+            ownerName = try runtimeTypeDeclarationName(
                 parent,
                 in: ownerImage,
                 suggestedName: runtimeName,
-                resolver: resolver
+                resolver: resolver.runtime
             )
         }
     }
@@ -1198,40 +1198,6 @@ public final class NativeSwiftType: Sendable, Hashable {
     }
 }
 
-func swiftClassImage(
-    _ type: AnyClass,
-    named name: String,
-    resolver: SymbolResolver,
-    retaining owner: NativeImage? = nil
-) throws -> NativeImage {
-    try withRuntimeErrors {
-        NativeImage(
-            try runtimeClassImage(
-                type,
-                named: name,
-                resolver: resolver.runtime,
-                retaining: owner?.runtimeValue
-            )
-        )
-    }
-}
-
-func swiftTypeDeclarationName(
-    _ type: Any.Type,
-    in image: NativeImage,
-    suggestedName: String,
-    resolver: SymbolResolver
-) throws -> String {
-    try withRuntimeErrors {
-        try runtimeTypeDeclarationName(
-            type,
-            in: image.runtimeValue,
-            suggestedName: suggestedName,
-            resolver: resolver.runtime
-        )
-    }
-}
-
 extension ABIRuntime {
     func swiftType(for objectType: AnyClass) throws -> NativeSwiftType {
         let revision = swiftTypeCache.revision
@@ -1250,7 +1216,11 @@ extension ABIRuntime {
         for objectType: AnyClass
     ) throws -> (String, NativeImage) {
         let runtimeName = try swiftFunctionTypeName(objectType)
-        let image = try swiftClassImage(objectType, named: runtimeName, resolver: resolver)
+        let image = try runtimeClassImage(
+            objectType,
+            named: runtimeName,
+            resolver: resolver.runtime
+        )
         return (runtimeName, image)
     }
 
@@ -1259,11 +1229,11 @@ extension ABIRuntime {
         in image: NativeImage,
         suggestedName: String
     ) throws -> NativeSwiftType {
-        let name = try swiftTypeDeclarationName(
+        let name = try runtimeTypeDeclarationName(
             objectType,
             in: image,
             suggestedName: suggestedName,
-            resolver: resolver
+            resolver: resolver.runtime
         )
         return NativeSwiftType(
             name: name,
@@ -1296,7 +1266,7 @@ extension ABIRuntime {
         let specification = request.declaration
         let prepare = {
             let revision = self.swiftTypeCache.revision
-            let descriptor = try self.resolver.resolve(
+            let descriptor = try self.resolver.runtime.resolve(
                 .init(
                     name: "nominal type descriptor for " + specification.name,
                     language: .swift,

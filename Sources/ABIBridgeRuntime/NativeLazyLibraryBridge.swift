@@ -6,7 +6,7 @@ private final class LazyLibraryBox {
     var infos: [ABILazyLibraryInfo] = []
     var symbols: [[ABILazySymbolInfo]] = []
 
-    init(_ entries: [RuntimeLazyLibrary]) {
+    init(_ entries: [NativeLazyLibrary]) {
         func boolean(_ value: Bool?) -> Int32 { value.map { $0 ? 1 : 0 } ?? -1 }
         for entry in entries {
             infos.append(
@@ -42,7 +42,7 @@ private func box(_ handle: OpaquePointer) -> LazyLibraryBox {
 
 private func copyLibraries(
     _ error: UnsafeMutablePointer<OpaquePointer?>?,
-    _ body: () throws -> [RuntimeLazyLibrary]
+    _ body: () throws -> [NativeLazyLibrary]
 ) -> OpaquePointer? {
     error?.pointee = nil
     do {
@@ -61,7 +61,7 @@ package func nativeCopyLazyLibrariesForImage(
                 $0.identity.loadGeneration == generation
             })
         else {
-            throw RuntimeResolutionError.imageChanged
+            throw ABIResolutionError.imageChanged
         }
         return try LazyLibraryReader.read(image: snapshot.retain())
     }

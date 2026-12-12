@@ -11,7 +11,7 @@ import Synchronization
 // interposed target can require an independent image/code owner.
 package struct RuntimeImportedReference: Sendable {
     package enum Source: Sendable, Equatable { case chained, opcodes, indirectSymbols }
-    package let image: RuntimeImage
+    package let image: NativeImage
     package let symbol: String
     package let libraryOrdinal: Int
     package let libraryName: String?
@@ -23,17 +23,17 @@ package struct RuntimeImportedReference: Sendable {
     package let address: UInt64
     package let width: Int
     package let sectionType: SectionType?
-    package let authentication: RuntimePointerAuthentication?
+    package let authentication: NativePointerAuthentication?
     package let source: Source
 }
 
 package final class ImportIndex: Sendable {
-    package let image: RuntimeImage
+    package let image: NativeImage
     package let references: [RuntimeImportedReference]
     private let exactNames: [[UInt8]: [Int]]
-    private let decoded = Mutex<[RuntimeLanguage: [Int: [([UInt8], Int)]]]>([:])
+    private let decoded = Mutex<[NativeLanguage: [Int: [([UInt8], Int)]]]>([:])
 
-    package init(image: RuntimeImage) throws {
+    package init(image: NativeImage) throws {
         self.image = image
         let references = try ImportMetadata(image: image).read()
         self.references = references
@@ -44,11 +44,11 @@ package final class ImportIndex: Sendable {
     }
 
     package func matches(
-        _ declaration: RuntimeDeclaration,
+        _ declaration: NativeDeclaration,
         libraryOrdinal: Int? = nil
     ) throws -> [RuntimeImportedReference] {
-        guard declaration.language != .objectiveC || declaration.nameForm != .source else {
-            throw RuntimeResolutionError.unsupportedDeclaration(
+        guard declaration.language != .objc || declaration.nameForm != .source else {
+            throw ABIResolutionError.unsupportedDeclaration(
                 "Objective-C selectors do not identify imported symbols."
             )
         }
@@ -103,13 +103,13 @@ package final class ImportIndex: Sendable {
 }
 
 package struct ImportMetadata {
-    package let image: RuntimeImage
+    package let image: NativeImage
     package let macho: MachOImage
     package let segments: [(address: UInt64, size: UInt64)]
     package let libraries: [String]
     package let sections: [(address: UInt64, size: UInt64, type: SectionType?)]
 
-    package init(image: RuntimeImage) {
+    package init(image: NativeImage) {
         self.image = image
         macho = MachOImage(
             ptr: UnsafePointer<mach_header>(bitPattern: UInt(image.identity.headerAddress))!
@@ -123,7 +123,7 @@ package struct ImportMetadata {
         sections = macho.sections.map { (UInt64($0.address), UInt64($0.size), $0.flags.type) }
     }
 
-    package func unavailable(_ message: String) -> RuntimeResolutionError {
+    package func unavailable(_ message: String) -> ABIResolutionError {
         .metadataUnavailable("Imports in \(image.path): \(message)")
     }
 
@@ -135,7 +135,7 @@ package struct ImportMetadata {
         addend: Int64,
         address: UInt64,
         width: Int,
-        authentication: RuntimePointerAuthentication?,
+        authentication: NativePointerAuthentication?,
         source: RuntimeImportedReference.Source
     ) throws -> RuntimeImportedReference {
         let library: String?

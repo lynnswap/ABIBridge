@@ -1179,13 +1179,11 @@ final class SwiftClosureConversion: Sendable {
                 return try nativeType(of: type)
             }
             let result = try nativeType(of: signature.result)
-            return try withRuntimeErrors {
-                try RuntimeFunctionMetadata(function).replacing(
-                    parameters: parameters,
-                    result: result,
-                    parameterFlags: parameterFlags
-                )
-            }
+            return try RuntimeFunctionMetadata(function).replacing(
+                parameters: parameters,
+                result: result,
+                parameterFlags: parameterFlags
+            )
         }
         guard let tuple = SwiftTupleMetadata(host) else { return host }
         return try SwiftTupleValuePlan.tupleMetadata(

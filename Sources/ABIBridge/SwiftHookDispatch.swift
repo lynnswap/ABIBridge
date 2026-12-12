@@ -217,7 +217,7 @@ final class SwiftHookDispatcher: Sendable {
             var error: OpaquePointer?
             guard ABISwiftIncomingSetResult(call, value.address, selected.result.size, &error)
             else {
-                throw consumeNativeCallFailure(error)
+                throw consumeRuntimeCallFailure(error)
             }
             value.relinquishValue()
         } catch let completed as SwiftHookCompletedResultError {
@@ -227,7 +227,7 @@ final class SwiftHookDispatcher: Sendable {
                 {
                     nativeError.relinquishValue()
                 } else {
-                    snapshot.last?.failure(consumeNativeCallFailure(error))
+                    snapshot.last?.failure(consumeRuntimeCallFailure(error))
                 }
             }
             // A node already reported conversion failure. Preserve the native
@@ -297,7 +297,7 @@ private final class SwiftHookAsyncBody: @unchecked Sendable {
             var failure: OpaquePointer?
             guard ABISwiftIncomingSetResult(call, value.address, signature.result.size, &failure)
             else {
-                throw consumeNativeCallFailure(failure)
+                throw consumeRuntimeCallFailure(failure)
             }
             value.relinquishValue()
             return
@@ -313,7 +313,7 @@ private final class SwiftHookAsyncBody: @unchecked Sendable {
                     nativeError.relinquishValue()
                     return
                 }
-                handlers.last?.failure(consumeNativeCallFailure(failure))
+                handlers.last?.failure(consumeRuntimeCallFailure(failure))
             }
         } catch { handlers.last?.failure(error) }
         if ABISwiftIncomingResultAddress(call) == nil {
@@ -362,7 +362,7 @@ final class SwiftGeneratedCallback: @unchecked Sendable {
                     &failure
                 )
             else {
-                context.release(); throw consumeNativeCallFailure(failure)
+                context.release(); throw consumeRuntimeCallFailure(failure)
             }
             self.handle = handle
             return
@@ -386,7 +386,7 @@ final class SwiftGeneratedCallback: @unchecked Sendable {
                 &error
             )
         else {
-            context.release(); owner.release(); throw consumeNativeCallFailure(error)
+            context.release(); owner.release(); throw consumeRuntimeCallFailure(error)
         }
         self.handle = handle
     }
@@ -456,7 +456,7 @@ extension SwiftHookSignature {
                 )
             }
         guard success else {
-            context.release(); throw consumeNativeCallFailure(error)
+            context.release(); throw consumeRuntimeCallFailure(error)
         }
     }
 }

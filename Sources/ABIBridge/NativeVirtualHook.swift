@@ -95,14 +95,14 @@ extension NativeVTable.Entry {
             let frame = FunctionCallbackFrame(pointer); defer { frame.expire() }
             var error: OpaquePointer?
                 guard let receiver = ABIVirtualInvocationGetReceiver(pointer, &error) else {
-                    if let error { throw consumeNativeCallFailure(error) }
+                    if let error { throw consumeRuntimeCallFailure(error) }
                 throw ABIResolutionError.invalidAddress
             }
             let values = try prepared.decodeArguments(pointer, startingAt: 1)
             let output = try body(.init(declaration: declaration, description: description, receiver: receiver, frame: frame, callSignature: prepared), repeat each values)
             if Result.self == Void.self {
                     guard ABIVirtualInvocationSetResult(pointer, nil, 0, &error) else {
-                        throw consumeNativeCallFailure(error)
+                        throw consumeRuntimeCallFailure(error)
                     }
                 } else {
                 let result = try prepared.result.encode(output)
@@ -113,7 +113,7 @@ extension NativeVTable.Entry {
                             prepared.result.type.size,
                             &error
                         )
-                    else { throw consumeNativeCallFailure(error) }
+                    else { throw consumeRuntimeCallFailure(error) }
                 }
         }, failure: onFailure)
         let parameters: [OpaquePointer?] = types.map(\.handle)

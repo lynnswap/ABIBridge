@@ -38,7 +38,7 @@ struct SwiftEntry: Sendable {
     var asyncEntry: SwiftAsyncEntry?
     /// The class slot whose code lookup selected as `implementation`, for a
     /// member that its image exports only through its dispatch thunk.
-    var dispatch: SwiftClassDispatch?
+    var dispatch: RuntimeClassDispatch?
     /// The mutable slot whose contents were captured during resolution.
     var capturedSlot: SwiftCapturedSlot?
 
@@ -86,9 +86,9 @@ struct SwiftEntry: Sendable {
         in metadata: Any.Type,
         resolver: SymbolResolver,
         asynchronous: Bool
-    ) throws -> SwiftClassDispatch {
+    ) throws -> RuntimeClassDispatch {
         if let dispatch { return dispatch }
-        return try SwiftClassDispatch(
+        return try RuntimeClassDispatch(
             metadata: metadata,
             entry: self,
             resolver: resolver,
@@ -127,22 +127,7 @@ struct SwiftEntry: Sendable {
     }
 }
 
-/// A Swift symbol found for a lookup, with the declaration it defines or dispatches.
-struct SwiftCandidate: Sendable {
-    let symbol: ResolvedSymbol
-    let record: RuntimeSwiftDeclaration
-    /// The declaration the symbol defines or, for a thunk, dispatches.
-    let declaration: NativeDeclaration
-    /// The declaration's name without the module of an extension that declares it.
-    let memberName: String
-
-    init(_ value: RuntimeSwiftCandidate) {
-        symbol = ResolvedSymbol(value.symbol)
-        record = value.record
-        declaration = NativeDeclaration(value.declaration)
-        memberName = value.memberName
-    }
-
+extension RuntimeSwiftCandidate {
     /// The entry a call through this candidate uses. A protocol requirement
     /// is called through its dispatch thunk, which selects the witness, or
     /// through a conformance's witness; either symbol names itself. Other

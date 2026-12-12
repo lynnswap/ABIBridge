@@ -18,7 +18,7 @@ struct SwiftProtocolDescriptor: Sendable, Equatable {
 
     init(address: UnsafeRawPointer) throws {
         self.address = UInt(bitPattern: address)
-        image = try swiftImplementationImage(containing: address)
+        image = try runtimeImplementationImage(containing: address)
     }
 
     @unsafe func withUnsafeAddress<Result>(
@@ -151,11 +151,11 @@ struct SwiftGenericTypeContext: Sendable {
                 &failure
             )
         else {
-            throw consumeNativeCallFailure(failure, domain: "ABIBridge.SwiftMetadata")
+            throw consumeRuntimeCallFailure(failure, domain: "ABIBridge.SwiftMetadata")
         }
         defer { ABIReleaseSwiftTypeMetadata(result) }
         guard ABIPrepareSwiftTypeMetadataContext(result, &failure) else {
-            throw consumeNativeCallFailure(failure, domain: "ABIBridge.SwiftMetadata")
+            throw consumeRuntimeCallFailure(failure, domain: "ABIBridge.SwiftMetadata")
         }
         var parameters: [SwiftGenericDeclaration.Parameter] = []
         var keyParameters: Set<String> = []
@@ -213,7 +213,7 @@ struct SwiftObjectiveCProtocol: Sendable {
         let address = unsafeBitCast(value, to: UnsafeRawPointer.self)
         self.address = UInt(bitPattern: address)
         name = String(cString: protocol_getName(value))
-        image = try swiftImplementationImage(containing: address)
+        image = try runtimeImplementationImage(containing: address)
     }
 
     func accepts(_ type: Any.Type) -> Bool {
@@ -232,7 +232,7 @@ struct SwiftMetadataRequirement {
     }
     init(_ raw: RuntimeGenericRequirement) throws {
         func type(constraint: Bool) throws -> SwiftFormalType {
-            let handle = try withRuntimeErrors { try raw.copyTypeSyntax(constraint: constraint) }
+            let handle = try raw.copyTypeSyntax(constraint: constraint)
             return try SwiftFormalType(SwiftSyntax(adopting: handle).root)
         }
         subject = try type(constraint: false)

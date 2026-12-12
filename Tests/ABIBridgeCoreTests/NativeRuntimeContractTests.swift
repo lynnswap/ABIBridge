@@ -101,7 +101,7 @@ struct NativeRuntimeContractTests {
             }
             let owned = try #require(handle)
             #expect(failure == nil)
-            let imported = unsafe RuntimeSymbol(retainingNativeHandle: owned)
+            let imported = unsafe ResolvedSymbol(retainingNativeHandle: owned)
             ABIReleaseResolvedSymbol(owned)
             #expect(imported.declaration.nameForm.rawValue == form)
             #expect(imported.declaration.name == name)

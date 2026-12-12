@@ -161,7 +161,7 @@ final class SwiftGenericClosurePlan: Sendable {
         nativeResultClosure: SwiftGenericClosurePlan? = nil
     ) {
         self.transport = transport; self.parameters = parameters
-        discriminator = RuntimePointerAuthentication.swiftClosureDiscriminator(authentication)
+        discriminator = NativePointerAuthentication.swiftClosureDiscriminator(authentication)
         self.authentication = authentication; self.isEscaping = isEscaping;
         self.resultConstants = resultConstants
         self.errorPlan = errorPlan; self.runtimeArguments = runtimeArguments; self.result = result;
@@ -285,7 +285,7 @@ final class SwiftGenericClosurePlan: Sendable {
     // storage convention until a formal function boundary reabstracts them.
     static func nativeValue(_ type: Any.Type) throws -> SwiftGenericClosurePlan {
         let signature = try SwiftFunctionSignature(type, nativeConventions: true)
-        let escaping = try withRuntimeErrors { try RuntimeFunctionMetadata(type).isEscaping }
+        let escaping = try RuntimeFunctionMetadata(type).isEscaping
         var arguments: [SwiftGenericArgument] = [], types: [CValueType] = []
         var nativeClosures: [SwiftGenericClosurePlan?] = []
         for (type, convention) in zip(signature.parameters, signature.parameterConventions) {

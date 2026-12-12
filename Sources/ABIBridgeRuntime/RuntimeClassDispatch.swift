@@ -3,13 +3,13 @@ import ABIBridgeCore.Backend
 import ObjectiveC
 import Foundation
 
-package struct RuntimeClassDispatch {
+package struct RuntimeClassDispatch: Sendable {
     package let address: UInt
-    package let authentication: RuntimePointerAuthentication
+    package let authentication: NativePointerAuthentication
     /// Whether the slot holds an async function pointer instead of code.
     package let isAsync: Bool
     /// The image of the class whose descriptor introduces the slot.
-    package let image: RuntimeImage
+    package let image: NativeImage
 
     /// The virtual-table entry that calls of `declaration` read in the
     /// metadata of `metadata`, which can inherit or override it.
@@ -70,7 +70,7 @@ package struct RuntimeClassDispatch {
                     let flags: UInt32 = try Self.read(method)
                     let isAsync = flags & 0x40 != 0
                     if let asynchronous, asynchronous != isAsync {
-                        throw RuntimeResolutionError.signatureMismatch(
+                        throw ABIResolutionError.signatureMismatch(
                             .init(
                                 expected: asynchronous ? "async" : "synchronous",
                                 found: [isAsync ? "async" : "synchronous"]
@@ -115,7 +115,7 @@ package struct RuntimeClassDispatch {
                     }
                     address = try Self.add(selectedAddress, offset)
                     authentication =
-                        RuntimePointerAuthentication.isEnabled
+                        NativePointerAuthentication.isEnabled
                         ? .signed(
                             key: isAsync ? .dataA : .instructionA,
                             discriminator: UInt(flags >> 16),
@@ -141,16 +141,16 @@ package struct RuntimeClassDispatch {
     /// The symbol named `name` in `image`, nil when the image has none.
     private static func symbol(
         named name: String,
-        in image: RuntimeImage,
+        in image: NativeImage,
         _ resolver: RuntimeSymbolResolver
-    ) throws -> RuntimeSymbol? {
+    ) throws -> ResolvedSymbol? {
         do {
             return try resolver.resolve(
-                RuntimeDeclaration(machOName: "_" + name, language: .swift, kind: .data),
+                NativeDeclaration(machOName: "_" + name, language: .swift, kind: .data),
                 in: image,
                 loading: .loadedOnly
             )
-        } catch RuntimeResolutionError.declarationNotFound {
+        } catch ABIResolutionError.declarationNotFound {
             return nil
         }
     }
@@ -163,7 +163,7 @@ package struct RuntimeClassDispatch {
     private static func context(
         of type: AnyClass,
         descriptor: UInt,
-        in image: RuntimeImage,
+        in image: NativeImage,
         _ resolver: RuntimeSymbolResolver
     ) -> SwiftTypeSyntax? {
         let mangled =
@@ -178,7 +178,7 @@ package struct RuntimeClassDispatch {
     }
 
     private static let word = MemoryLayout<UInt>.size
-    private static func unsupported(_ message: String) -> RuntimeResolutionError {
+    private static func unsupported(_ message: String) -> ABIResolutionError {
         .unsupportedDeclaration(message)
     }
 
@@ -247,7 +247,7 @@ package struct RuntimeClassDispatch {
             for index in 0..<overrideCount {
                 let field = overrideEntries + UInt(index * 12 + 4)
                 let offset: Int32 = try read(field)
-                guard offset != 0 else { throw RuntimeResolutionError.invalidAddress }
+                guard offset != 0 else { throw ABIResolutionError.invalidAddress }
                 let target = try add(field, Int(offset & ~1))
                 let descriptor =
                     offset & 1 == 0 ? target : try pointer(target, discriminator: 26458)
@@ -274,7 +274,7 @@ package struct RuntimeClassDispatch {
         var value: T = 0
         guard ABIReadMemory(address, MemoryLayout<T>.size, &value).status == ABIMemoryReadComplete
         else {
-            throw RuntimeResolutionError.invalidAddress
+            throw ABIResolutionError.invalidAddress
         }
         return value
     }
@@ -283,7 +283,7 @@ package struct RuntimeClassDispatch {
             offset >= 0
             ? address.addingReportingOverflow(UInt(offset))
             : address.subtractingReportingOverflow(offset.magnitude)
-        guard !result.overflow else { throw RuntimeResolutionError.invalidAddress }
+        guard !result.overflow else { throw ABIResolutionError.invalidAddress }
         return result.partialValue
     }
     private static func relative(_ field: UInt) throws -> UInt {
@@ -299,7 +299,7 @@ package struct RuntimeClassDispatch {
                 discriminator,
                 true
             )
-        else { throw RuntimeResolutionError.invalidAddress }
+        else { throw ABIResolutionError.invalidAddress }
         return UInt(bitPattern: pointer)
     }
 }
@@ -308,14 +308,14 @@ package func runtimeClassImage(
     _ type: AnyClass,
     named name: String,
     resolver: RuntimeSymbolResolver,
-    retaining owner: RuntimeImage? = nil
-) throws -> RuntimeImage {
+    retaining owner: NativeImage? = nil
+) throws -> NativeImage {
     // Dynamically allocated classes have no defining image. A projected value
     // already owns its implementation context; do not cache that context as
     // the class's defining image.
     guard let path = class_getImageName(type) else {
         if let owner { return owner }
-        throw RuntimeResolutionError.declarationNotFound(
+        throw ABIResolutionError.declarationNotFound(
             .init(name: "nominal type descriptor for " + name, language: .swift, kind: .data)
         )
     }
@@ -324,14 +324,14 @@ package func runtimeClassImage(
             .path(URL(fileURLWithPath: String(cString: path))),
             loading: .loadedOnly
         )
-        guard let image = images.first else { throw RuntimeResolutionError.imageNotLoaded }
+        guard let image = images.first else { throw ABIResolutionError.imageNotLoaded }
         return image
     }
 }
 
 package func runtimeTypeDeclarationName(
     _ type: Any.Type,
-    in image: RuntimeImage,
+    in image: NativeImage,
     suggestedName: String,
     resolver: RuntimeSymbolResolver
 ) throws -> String {

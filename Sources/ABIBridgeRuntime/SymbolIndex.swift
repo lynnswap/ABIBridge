@@ -9,7 +9,7 @@ import Synchronization
 package struct IndexedSymbol: Hashable, Sendable {
     package let name: String
     package let address: UInt64
-    package let source: RuntimeSymbol.Source
+    package let source: ResolvedSymbol.Source
 
     package static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.address == rhs.address && lhs.source == rhs.source
@@ -29,7 +29,7 @@ package struct SymbolSection {
     package let vtable: Bool
     package let threadLocal: Bool
 
-    package func accepts(_ kind: RuntimeSymbolKind) -> Bool {
+    package func accepts(_ kind: NativeSymbolKind) -> Bool {
         guard !threadLocal else { return false }
         switch kind {
         case .function: return code
@@ -41,7 +41,7 @@ package struct SymbolSection {
 
 package enum DeclarationKey {
     // These are exactly the prefixes accepted by the native demanglers.
-    package static func symbolPrefixes(for language: RuntimeLanguage) -> [String] {
+    package static func symbolPrefixes(for language: NativeLanguage) -> [String] {
         switch language {
         case .cxx: ["__Z", "_Z"]
         case .swift: ["_$s", "_$S", "$s", "$S"]
@@ -55,7 +55,7 @@ package enum DeclarationKey {
         return hasher.finalize()
     }
 
-    package static func make(_ declaration: String, language: RuntimeLanguage) -> [UInt8] {
+    package static func make(_ declaration: String, language: NativeLanguage) -> [UInt8] {
         make(language == .swift ? canonicalCollections(declaration) : declaration)
     }
 
@@ -134,7 +134,7 @@ package enum DeclarationKey {
         return key
     }
 
-    package static func demangle(_ raw: String, language: RuntimeLanguage) -> String? {
+    package static func demangle(_ raw: String, language: NativeLanguage) -> String? {
         switch language {
         case .c: return raw.hasPrefix("_") ? String(raw.dropFirst()) : raw
         case .cxx, .swift:
@@ -144,7 +144,7 @@ package enum DeclarationKey {
             guard let decoded else { return nil }
             defer { ABIFreeString(decoded) }
             return String(cString: decoded)
-        case .objectiveC: return nil
+        case .objc: return nil
         }
     }
 }
@@ -153,14 +153,14 @@ package enum DeclarationKey {
 // A filtered scan must not mark other names or owners as already loaded.
 package enum SymbolCandidateScope: Hashable {
     case exact([UInt8])
-    case language(RuntimeLanguage)
+    case language(NativeLanguage)
     case swiftModule(String)
     case swiftFallback
     case cxxOwner(String)
 }
 
 package struct SymbolQuery {
-    package let declaration: RuntimeDeclaration
+    package let declaration: NativeDeclaration
     package let exactName: String?
     package let key: [UInt8]
     package let fingerprint: Int
@@ -170,14 +170,14 @@ package struct SymbolQuery {
     private let exactNeedle: [CChar]
     private let prefixes: [[CChar]]
 
-    package init(_ declaration: RuntimeDeclaration) {
+    package init(_ declaration: NativeDeclaration) {
         self.init(declaration, module: nil)
     }
 
     /// - Parameter module: The module whose symbols a Swift source-name query
     ///   reads instead of the declaration's own, such as the module of a
     ///   conforming type, whose name starts the mangling of its witnesses.
-    package init(_ declaration: RuntimeDeclaration, module: String?) {
+    package init(_ declaration: NativeDeclaration, module: String?) {
         self.declaration = declaration
         swiftModule =
             declaration.language == .swift && declaration.nameForm == .source
@@ -422,7 +422,7 @@ package struct CXXSymbolFilter {
 /// images remain available. Construction only reads the retained image, so no
 /// loader, runtime metadata, or resolver work runs behind this lock.
 package final class SymbolIndex: Sendable {
-    package let image: RuntimeImage
+    package let image: NativeImage
     // Retirement frees the tables after their owner releases the image.
     private final class Storage: RetiredSymbolTables {
         let tables = Mutex<SymbolTables?>(nil)
@@ -431,13 +431,13 @@ package final class SymbolIndex: Sendable {
     private let storage = Storage()
     private let retirement: SymbolTableRetirement?
     #if DEBUG
-    private let reading: (@Sendable (RuntimeImage) -> Void)?
+    private let reading: (@Sendable (NativeImage) -> Void)?
     private let freed: (@Sendable () -> Void)?
     #endif
 
     /// - Parameter retirement: Releases the tables after the index; without
     ///   one, the thread that releases the index also frees its tables.
-    package init(image: RuntimeImage, retirement: SymbolTableRetirement? = nil) {
+    package init(image: NativeImage, retirement: SymbolTableRetirement? = nil) {
         self.image = image
         self.retirement = retirement
         #if DEBUG
@@ -451,9 +451,9 @@ package final class SymbolIndex: Sendable {
     ///   - reading: Called while the lookup holds this index's tables.
     ///   - freed: Called by the tables' deinitializer.
     init(
-        image: RuntimeImage,
+        image: NativeImage,
         retirement: SymbolTableRetirement?,
-        whileReading reading: (@Sendable (RuntimeImage) -> Void)?,
+        whileReading reading: (@Sendable (NativeImage) -> Void)?,
         whenTablesAreFreed freed: (@Sendable () -> Void)?
     ) {
         self.image = image
@@ -568,13 +568,13 @@ package final class SymbolIndex: Sendable {
         withTables { $0.swiftPropertyDeclarations(ofTypeAt: address) }
     }
 
-    package func matches(_ declaration: RuntimeDeclaration) -> [IndexedSymbol] {
+    package func matches(_ declaration: NativeDeclaration) -> [IndexedSymbol] {
         withTables { $0.matches(SymbolQuery(declaration)) }
     }
 
     package func swiftDeclarationCandidates(
         _ query: SymbolQuery,
-        source: RuntimeSymbol.Source,
+        source: ResolvedSymbol.Source,
         extensionsOnly: Bool
     ) -> [RuntimeSwiftCandidate] {
         guard let match = SwiftMemberMatch(declaration: query.declaration.name) else { return [] }
@@ -589,7 +589,7 @@ package final class SymbolIndex: Sendable {
     package func swiftDeclarationCandidates(
         _ match: SwiftMemberMatch,
         query: SymbolQuery,
-        source: RuntimeSymbol.Source,
+        source: ResolvedSymbol.Source,
         extensionsOnly: Bool
     ) -> [RuntimeSwiftCandidate] {
         withTables {
@@ -618,25 +618,25 @@ package final class SymbolIndex: Sendable {
     package func swiftNominalTypeName(
         at address: UInt64,
         matching query: SymbolQuery,
-        source: RuntimeSymbol.Source
+        source: ResolvedSymbol.Source
     ) throws -> String? {
         try withTables { try $0.swiftNominalTypeName(at: address, matching: query, source: source) }
     }
 
     package func resolve(
-        _ declaration: RuntimeDeclaration,
-        source: RuntimeSymbol.Source
-    ) throws -> RuntimeSymbol? {
+        _ declaration: NativeDeclaration,
+        source: ResolvedSymbol.Source
+    ) throws -> ResolvedSymbol? {
         try resolve(SymbolQuery(declaration), source: source)
     }
 
     package func resolve(
         _ query: SymbolQuery,
-        source: RuntimeSymbol.Source
-    ) throws -> RuntimeSymbol? {
+        source: ResolvedSymbol.Source
+    ) throws -> ResolvedSymbol? {
         switch try resolveCandidate(query, source: source) {
         case .missing: return nil
-        case .kindMismatch: throw RuntimeResolutionError.invalidAddress
+        case .kindMismatch: throw ABIResolutionError.invalidAddress
         case .symbol(let symbol): return symbol
         }
     }
@@ -644,19 +644,19 @@ package final class SymbolIndex: Sendable {
     enum Resolution {
         case missing
         case kindMismatch
-        case symbol(RuntimeSymbol)
+        case symbol(ResolvedSymbol)
     }
 
     func resolveCandidate(
         _ query: SymbolQuery,
-        source: RuntimeSymbol.Source
+        source: ResolvedSymbol.Source
     ) throws -> Resolution {
         try withTables { try $0.resolveCandidate(query, source: source, image: image) }
     }
 }
 
 final class SymbolTables {
-    let identity: RuntimeImageIdentity
+    let identity: NativeImageIdentity
     let sections: [SymbolSection]
     /// The symbols and entries stored so far. Replaced tables keep their
     /// count, so the weight only grows with the work that built the tables.
@@ -692,7 +692,7 @@ final class SymbolTables {
     #endif
     private enum SwiftBucket { case knownModule, fallback }
     private struct Scope: Hashable, Sendable {
-        let language: RuntimeLanguage
+        let language: NativeLanguage
         let fragments: [String]
         let swiftFallback: Bool
     }
@@ -719,12 +719,12 @@ final class SymbolTables {
     private enum CachedResolution {
         case missing
         case kindMismatch
-        case symbol(Range<UInt64>, RuntimeSymbol.Source, UInt64, String)
+        case symbol(Range<UInt64>, ResolvedSymbol.Source, UInt64, String)
     }
-    private typealias CachedResult = Result<CachedResolution, RuntimeResolutionError>
-    private var resolutions: [RuntimeDeclaration: [RuntimeSymbol.Source: CachedResult]] = [:]
+    private typealias CachedResult = Result<CachedResolution, ABIResolutionError>
+    private var resolutions: [NativeDeclaration: [ResolvedSymbol.Source: CachedResult]] = [:]
 
-    init(identity: RuntimeImageIdentity) {
+    init(identity: NativeImageIdentity) {
         self.identity = identity
         let macho = MachOImage(
             ptr: UnsafePointer<mach_header>(bitPattern: UInt(identity.headerAddress))!
@@ -772,7 +772,7 @@ final class SymbolTables {
             {
                 return true
             }
-            return [RuntimeLanguage.swift, .cxx].contains { language in
+            return [NativeLanguage.swift, .cxx].contains { language in
                 sharedCacheScopes.contains(.language(language))
                     && DeclarationKey.symbolPrefixes(for: language).contains {
                         name.starts(with: $0.utf8)
@@ -1450,9 +1450,9 @@ final class SymbolTables {
     func swiftDeclarationCandidates(
         _ match: SwiftMemberMatch,
         query: SymbolQuery,
-        source: RuntimeSymbol.Source,
+        source: ResolvedSymbol.Source,
         extensionsOnly: Bool,
-        image: RuntimeImage
+        image: NativeImage
     ) -> [RuntimeSwiftCandidate] {
         var symbols: [IndexedSymbol] = []
         for bucket in [SwiftBucket.knownModule, .fallback] {
@@ -1551,7 +1551,7 @@ final class SymbolTables {
     /// conformance whose descriptor is at `descriptor`.
     func swiftWitnesses(
         ofConformanceAt descriptor: UInt64,
-        image: RuntimeImage
+        image: NativeImage
     ) -> [RuntimeSwiftCandidate] {
         guard let names = conformanceDescriptors.byAddress[descriptor] else { return [] }
         // Swift mangles a witness with the suffix `TW`.
@@ -1644,11 +1644,11 @@ final class SymbolTables {
         name: String,
         spelling: String,
         section: SymbolSection,
-        kind: RuntimeSymbolKind = .function,
-        image: RuntimeImage
+        kind: NativeSymbolKind = .function,
+        image: NativeImage
     ) -> RuntimeSwiftCandidate {
         RuntimeSwiftCandidate(
-            symbol: RuntimeSymbol(
+            symbol: ResolvedSymbol(
                 declaration: .init(name: spelling, language: .swift, kind: kind),
                 image: image,
                 sectionRange: section.range,
@@ -1696,7 +1696,7 @@ final class SymbolTables {
     package func swiftNominalTypeName(
         at address: UInt64,
         matching query: SymbolQuery,
-        source: RuntimeSymbol.Source
+        source: ResolvedSymbol.Source
     ) throws -> String? {
         let candidates =
             query.swiftModule == nil
@@ -1713,7 +1713,7 @@ final class SymbolTables {
             names.insert(String(name.dropFirst(marker.count)))
         }
         guard names.count <= 1 else {
-            throw RuntimeResolutionError.ambiguousDeclaration(
+            throw ABIResolutionError.ambiguousDeclaration(
                 query.declaration,
                 candidates: names.sorted()
             )
@@ -1723,8 +1723,8 @@ final class SymbolTables {
 
     func resolveCandidate(
         _ query: SymbolQuery,
-        source: RuntimeSymbol.Source,
-        image: RuntimeImage
+        source: ResolvedSymbol.Source,
+        image: NativeImage
     ) throws -> SymbolIndex.Resolution {
         let result: CachedResult
         if let cached = resolutions[query.declaration]?[source] {
@@ -1732,7 +1732,7 @@ final class SymbolTables {
         } else {
             do {
                 result = .success(try findCandidate(query, source: source, image: image))
-            } catch let failure as RuntimeResolutionError {
+            } catch let failure as ABIResolutionError {
                 result = .failure(failure)
             }
             resolutions[query.declaration, default: [:]][source] = result
@@ -1743,7 +1743,7 @@ final class SymbolTables {
         case .kindMismatch: return .kindMismatch
         case .symbol(let sectionRange, let source, let address, let linkageName):
             return .symbol(
-                RuntimeSymbol(
+                ResolvedSymbol(
                     declaration: query.declaration,
                     image: image,
                     sectionRange: sectionRange,
@@ -1757,8 +1757,8 @@ final class SymbolTables {
 
     private func findCandidate(
         _ query: SymbolQuery,
-        source: RuntimeSymbol.Source,
-        image: RuntimeImage
+        source: ResolvedSymbol.Source,
+        image: NativeImage
     ) throws -> CachedResolution {
         let declaration = query.declaration
         let candidates = matches(query).filter { $0.source == source }
@@ -1777,11 +1777,11 @@ final class SymbolTables {
             }
         }
         guard !addresses.isEmpty else {
-            if hasInvalidAddress { throw RuntimeResolutionError.invalidAddress }
+            if hasInvalidAddress { throw ABIResolutionError.invalidAddress }
             return .kindMismatch
         }
         let definitions = addresses.sorted { $0.key < $1.key }.map { address, match in
-            RuntimeSymbol(
+            ResolvedSymbol(
                 declaration: declaration,
                 image: image,
                 sectionRange: match.1.range,
@@ -1790,13 +1790,13 @@ final class SymbolTables {
                 linkageName: match.0.name
             )
         }
-        let definition: RuntimeSymbol
+        let definition: ResolvedSymbol
         if definitions.count == 1 {
             definition = definitions[0]
         } else if let representative = try RuntimeUniquedRecord.representative(of: definitions) {
             definition = representative
         } else {
-            throw RuntimeResolutionError.ambiguousDeclaration(
+            throw ABIResolutionError.ambiguousDeclaration(
                 declaration,
                 candidates: candidates.map(\.name).sorted()
             )

@@ -119,7 +119,10 @@ actor SwiftHookRegistry {
     }
     private var entries: [SwiftHookSlotKey: Entry] = [:]
 
-    func register(selection: ImportedFunctionSelection, signature: SwiftHookSignature, handler: SwiftHookHandler,
+    func register(
+        selection: RuntimeImportedFunctionSelection,
+        signature: SwiftHookSignature,
+        handler: SwiftHookHandler,
                   codeOwner: (any Sendable)? = nil, transport: SwiftReplacementTransport = .live) throws -> NativeSwiftImportedFunctionHook {
         try register(references: selection.references.map {
             SwiftHookReference(key: .init(address: UInt($0.address), generation: $0.image.identity.loadGeneration), authentication: $0.authentication!)

@@ -90,7 +90,7 @@ struct LazyLibraryTests {
         defer { try? FileManager.default.removeItem(at: url) }
         for count in [0, 12, 31, 48] {
             try Data(bytes: bytes, count: count).write(to: url)
-            #expect(throws: RuntimeResolutionError.self) { try LazyLibraryReader.read(file: url) }
+            #expect(throws: ABIResolutionError.self) { try LazyLibraryReader.read(file: url) }
         }
         UnsafeMutableRawPointer(bytes).storeBytes(of: UInt32(0), toByteOffset: 16, as: UInt32.self)
         UnsafeMutableRawPointer(bytes).storeBytes(of: UInt32(0), toByteOffset: 20, as: UInt32.self)
@@ -132,7 +132,7 @@ struct LazyLibraryTests {
         result = try LazyLibraryReader.read(headerAddress: address, slide: slide)
         #expect(result[0].isInitialized == nil)
         #expect(result[0].symbols?[2].name == "plainSymbol")
-        #expect(throws: RuntimeResolutionError.self) {
+        #expect(throws: ABIResolutionError.self) {
             try LazyLibraryReader.read(headerAddress: 1, slide: 0)
         }
     }

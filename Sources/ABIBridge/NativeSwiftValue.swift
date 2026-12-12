@@ -327,13 +327,14 @@ struct SwiftRuntimeValuePlan: Sendable {
         let name = try swiftNativeTypeName(metadata)
         let image: NativeImage
         if let descriptor = ABISwiftTypeDescriptor(pointer),
-           let definingImage = try swiftImplementationImage(containing: descriptor) {
+            let definingImage = try runtimeImplementationImage(containing: descriptor)
+        {
             image = definingImage
         } else if let objectType = metadata as? AnyClass {
-            image = try swiftClassImage(
+            image = try runtimeClassImage(
                 objectType,
                 named: name,
-                resolver: resolver,
+                resolver: resolver.runtime,
                 retaining: images.first
             )
         } else if let owner = images.first {
@@ -341,10 +342,20 @@ struct SwiftRuntimeValuePlan: Sendable {
         } else {
             throw ABIResolutionError.metadataUnavailable("The runtime value's implementation image is unavailable.")
         }
-        let declarationName = try swiftTypeDeclarationName(metadata, in: image, suggestedName: name, resolver: resolver)
-        valueType = NativeSwiftType(name: declarationName, image: image, metadata: metadata,
-            representation: nil, resolver: resolver,
-            genericMetadata: try SwiftGenericTypeMetadata(metadata: metadata, retaining: images))
+        let declarationName = try runtimeTypeDeclarationName(
+            metadata,
+            in: image,
+            suggestedName: name,
+            resolver: resolver.runtime
+        )
+        valueType = NativeSwiftType(
+            name: declarationName,
+            image: image,
+            metadata: metadata,
+            representation: nil,
+            resolver: resolver,
+            genericMetadata: try SwiftGenericTypeMetadata(metadata: metadata, retaining: images)
+        )
     }
 
     func makeStorage(didRelinquish: (() -> Void)? = nil) -> NativeValueStorage {

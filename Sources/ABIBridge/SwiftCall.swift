@@ -189,7 +189,7 @@ final class SwiftCall: Sendable {
                 }
             }
             guard success else {
-                throw consumeNativeCallFailure(failure, domain: "ABIBridge.SwiftInvocation")
+                throw consumeRuntimeCallFailure(failure, domain: "ABIBridge.SwiftInvocation")
             }
             encoded.finishInvocation()
             transfer.relinquishConsumed()

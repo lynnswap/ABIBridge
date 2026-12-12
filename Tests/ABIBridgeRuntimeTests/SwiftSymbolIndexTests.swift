@@ -28,7 +28,7 @@ struct SwiftSymbolIndexTests {
         }
         for prefix in [module + ".(secret in ", module + ".sendable@"] {
             let name = try #require(names.first { $0.hasPrefix(prefix) })
-            let declaration = RuntimeDeclaration(name: name, language: .swift)
+            let declaration = NativeDeclaration(name: name, language: .swift)
             let expected = try #require(try index.resolve(declaration, source: .image))
             let candidates = index.swiftDeclarationCandidates(
                 SymbolQuery(declaration),
@@ -63,7 +63,7 @@ struct SwiftSymbolIndexTests {
             "First.choose((Swift.Int, Swift.Int)) -> Swift.Int",
             "Second.choose(Swift.Int, Swift.Int) -> Swift.Int",
         ] {
-            let declaration = RuntimeDeclaration(
+            let declaration = NativeDeclaration(
                 name: "static " + module + "." + member,
                 language: .swift
             )
@@ -186,7 +186,7 @@ struct SwiftSymbolIndexTests {
         for order in [entries, Array(entries.reversed())] {
             let index = SymbolIndex(image: image)
             var locals: [IndexedSymbol] = []
-            for source in [RuntimeSymbol.Source.image, .sharedCache] {
+            for source in [ResolvedSymbol.Source.image, .sharedCache] {
                 for entry in order {
                     let query = SymbolQuery(
                         .init(
@@ -280,22 +280,22 @@ struct SwiftSymbolIndexTests {
             try await RuntimeSymbolResolver().images(matching: .path(fixture.libraryURL)).first
         )
         let index = SymbolIndex(image: image)
-        let nominal = RuntimeDeclaration(
+        let nominal = NativeDeclaration(
             name: "nominal type descriptor for First.Value",
             language: .swift,
             kind: .data
         )
-        let other = RuntimeDeclaration(
+        let other = NativeDeclaration(
             name: "nominal type descriptor for Second.Value",
             language: .swift,
             kind: .data
         )
-        let proto = RuntimeDeclaration(
+        let proto = NativeDeclaration(
             name: "protocol descriptor for First.Readable",
             language: .swift,
             kind: .data
         )
-        let function = RuntimeDeclaration(name: "First.echo() -> ()", language: .swift)
+        let function = NativeDeclaration(name: "First.echo() -> ()", language: .swift)
         for declaration in [nominal, proto, function, other, nominal, function] {
             #expect(try index.resolve(declaration, source: .image) != nil)
         }
@@ -326,17 +326,17 @@ struct SwiftSymbolIndexTests {
             try await runtime.images(matching: .path(fixture.libraryURL)).first
         )
         let index = SymbolIndex(image: image)
-        let first = RuntimeDeclaration(
+        let first = NativeDeclaration(
             name: "protocol descriptor for First.Readable",
             language: .swift,
             kind: .data
         )
-        let second = RuntimeDeclaration(
+        let second = NativeDeclaration(
             name: "protocol descriptor for Second.Readable",
             language: .swift,
             kind: .data
         )
-        let function = RuntimeDeclaration(name: "First.echo() -> ()", language: .swift)
+        let function = NativeDeclaration(name: "First.echo() -> ()", language: .swift)
         for declaration in [first, function, second, first, function] {
             let symbol = try #require(try index.resolve(declaration, source: .image))
             #expect(symbol.image.identity == image.identity)
@@ -353,7 +353,7 @@ struct SwiftSymbolIndexTests {
             Issue.record(
                 "Literal and compressed protocol descriptors at different addresses must remain ambiguous"
             )
-        } catch RuntimeResolutionError.ambiguousDeclaration(_, let candidates) {
+        } catch ABIResolutionError.ambiguousDeclaration(_, let candidates) {
             #expect(candidates.count == 2)
         }
     }
@@ -415,7 +415,7 @@ struct SwiftSymbolIndexTests {
             Issue.record(
                 "Literal and compressed protocol descriptors at different addresses must remain ambiguous"
             )
-        } catch RuntimeResolutionError.ambiguousDeclaration(_, let candidates) {
+        } catch ABIResolutionError.ambiguousDeclaration(_, let candidates) {
             #expect(candidates.count == 2)
         }
     }
@@ -512,7 +512,7 @@ struct SwiftSymbolIndexTests {
             Issue.record(
                 "Literal and compressed spellings at different addresses must remain ambiguous"
             )
-        } catch RuntimeResolutionError.ambiguousDeclaration(_, let candidates) {
+        } catch ABIResolutionError.ambiguousDeclaration(_, let candidates) {
             #expect(candidates.count == 2)
         }
     }
@@ -527,7 +527,7 @@ struct SwiftSymbolIndexTests {
             ("Swift.Hashable", "$sSH4hash4intoys6HasherVz_tF"),
         ] {
             let descriptor = try resolver.resolve(
-                RuntimeDeclaration(
+                NativeDeclaration(
                     name: "protocol descriptor for " + protocolName,
                     language: .swift,
                     kind: .data
@@ -566,7 +566,7 @@ struct SwiftSymbolIndexTests {
             linkArguments: ["-parse-as-library", "-enable-library-evolution"]
         )
         defer { fixture.cleanup() }
-        let request = RuntimeDeclaration(
+        let request = NativeDeclaration(
             name: module + ".Counter.value() -> Swift.Int",
             language: .swift
         )
@@ -583,7 +583,7 @@ struct SwiftSymbolIndexTests {
         let overload = String(identity.dropLast(4)) + "SSyF"
         let addition = try FixtureLibrary(load: false)
         defer { addition.cleanup() }
-        let added = Mutex<(image: RuntimeImageIdentity, address: UInt64)?>(nil)
+        let added = Mutex<(image: NativeImageIdentity, address: UInt64)?>(nil)
         let resolver = RuntimeSymbolResolver(capturingSharedCacheSymbols: { candidate, _, source in
             guard source == .loaded else { return nil }
             let address: UInt64
@@ -637,8 +637,8 @@ struct SwiftSymbolIndexTests {
         )
         let index = SymbolIndex(image: image)
         let address = UInt64(try fixture.address(kind: 0))
-        let foo = RuntimeDeclaration(name: "FooFoo.echo() -> ()", language: .swift)
-        let bar = RuntimeDeclaration(name: "BarBar.echo() -> ()", language: .swift)
+        let foo = NativeDeclaration(name: "FooFoo.echo() -> ()", language: .swift)
+        let bar = NativeDeclaration(name: "BarBar.echo() -> ()", language: .swift)
         #expect(try index.resolve(foo, source: .sharedCache) == nil)
         let fooSymbol = IndexedSymbol(
             name: "_$s03FooA04echoyyF",

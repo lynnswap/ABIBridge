@@ -24,7 +24,7 @@ public struct NativeImportedImageUpdate: Sendable {
     public let state: State
 
     init(_ value: ABIImportedImageUpdate, declaration: NativeDeclaration) {
-        let snapshot = ImageSnapshot(value.image)
+        let snapshot = RuntimeImageSnapshot(value.image)
         image = snapshot.identity; path = snapshot.path
         switch value.state {
         case Int32(ABIImportedImageInstalled):
@@ -141,13 +141,11 @@ extension ABIRuntime {
                 "Imported-call hooks require a fixed C ABI signature."
             )
         }
-        let query = try withRuntimeErrors {
-            try RuntimeImportedFunctionQuery(
-                declaration: declaration.runtimeValue,
-                importer: importer.runtimeValue,
-                provider: provider?.runtimeValue
-            )
-        }
+        let query = try RuntimeImportedFunctionQuery(
+            declaration: declaration,
+            importer: importer,
+            provider: provider
+        )
         let callback = try prepareImportedCallback(
             declaration: declaration,
             as: signature,

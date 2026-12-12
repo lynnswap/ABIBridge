@@ -148,8 +148,10 @@ final class CompiledSwiftReplacementFixture {
         _ body: () throws -> Void
     ) async throws -> ABIPointerSlotResult {
         let original = try await symbol(name), replacement = try await symbol(replacement)
-        let images = try SymbolResolver().images(matching: sameImage ? providerScope : callerScope)
-        let index = try ABIBridge.ImportIndex(image: #require(images.first))
+        let images = try RuntimeSymbolResolver().images(
+            matching: sameImage ? providerScope : callerScope
+        )
+        let index = try ImportIndex(image: #require(images.first))
         let references = try index.matches(original.declaration)
         try #require(!references.isEmpty)
         // Each fixture has exactly one reference to the selected declaration.
@@ -499,9 +501,9 @@ struct SwiftReplacementTests {
                 }
             } else {
                 let image = try #require(
-                    SymbolResolver().images(matching: fixture.providerScope).first
+                    RuntimeSymbolResolver().images(matching: fixture.providerScope).first
                 )
-                let matches = try ABIBridge.ImportIndex(image: image).matches(
+                let matches = try ImportIndex(image: image).matches(
                     .init(
                         name: fixture.module + ".scalar(Swift.Int64) -> Swift.Int64",
                         language: .swift

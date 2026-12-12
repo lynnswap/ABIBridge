@@ -101,7 +101,7 @@ struct SharedCacheScanTests {
             .identity
         let secondIdentity = try #require(try images.images(matching: .path(secondURL)).first)
             .identity
-        let declaration = RuntimeDeclaration(
+        let declaration = NativeDeclaration(
             name: "ABIBridgeSnapshotCandidates",
             language: .c,
             kind: .data
@@ -127,7 +127,7 @@ struct SharedCacheScanTests {
         do {
             _ = try resolver.resolve(declaration)
             Issue.record("Both definitions must remain visible when a scan clears the caches")
-        } catch RuntimeResolutionError.ambiguousDeclaration(_, let candidates) {
+        } catch ABIResolutionError.ambiguousDeclaration(_, let candidates) {
             #expect(candidates.count == 2)
         }
     }
@@ -136,7 +136,7 @@ struct SharedCacheScanTests {
         let fixture = try FixtureLibrary()
         defer { fixture.cleanup() }
         let address = try fixture.address(kind: 1)
-        let declaration = RuntimeDeclaration(
+        let declaration = NativeDeclaration(
             name: "ABIBridgeCachedAlias",
             language: .c,
             kind: .data
@@ -147,7 +147,7 @@ struct SharedCacheScanTests {
             reads.withLock { $0 += 1 }
             return capturedSources(named: declaration.name, at: address)
         })
-        let request = RuntimeSymbolRequest(
+        let request = NativeSymbolRequest(
             declaration,
             alternatives: [.init(name: "ABIBridgeMissingAlias", language: .c, kind: .data)],
             in: [.path(fixture.libraryURL)],
@@ -164,7 +164,7 @@ struct SharedCacheScanTests {
         let fixture = try FixtureLibrary()
         defer { fixture.cleanup() }
         let resolver = RuntimeSymbolResolver(keepingLookupIndexesFor: .zero)
-        let declaration = RuntimeDeclaration(
+        let declaration = NativeDeclaration(
             name: fixture.namespace + "::add(int, int)",
             language: .cxx
         )
@@ -216,7 +216,7 @@ struct SharedCacheScanTests {
             swiftSource: source.replacingOccurrences(of: "42", with: "84")
         )
         defer { definition.cleanup(); addition.cleanup(); competing.cleanup() }
-        let local = Mutex<(image: RuntimeImageIdentity, address: UInt, name: String)?>(nil)
+        let local = Mutex<(image: NativeImageIdentity, address: UInt, name: String)?>(nil)
         let captures = Mutex(0)
         let resolver = RuntimeSymbolResolver(capturingSharedCacheSymbols: { image, _, source in
             guard let local = local.withLock({ $0 }), image.identity == local.image,
@@ -234,7 +234,7 @@ struct SharedCacheScanTests {
         let prepared = try requests.map { name, extensionsOnly in
             let result = try RuntimeCatalogDependency.recording {
                 try resolver.swiftDeclarationCandidates(
-                    RuntimeDeclaration(name: name, language: .swift),
+                    NativeDeclaration(name: name, language: .swift),
                     in: .automatic,
                     loading: .loadedOnly,
                     extensionsOnly: extensionsOnly
@@ -249,7 +249,7 @@ struct SharedCacheScanTests {
         let overload = String(implementation.dropLast(4)) + "SSyF"
         let expanded = try RuntimeCatalogDependency.recording {
             try resolver.swiftDeclarationCandidates(
-                RuntimeDeclaration(name: requests[0].0, language: .swift),
+                NativeDeclaration(name: requests[0].0, language: .swift),
                 in: .automatic,
                 loading: .loadedOnly,
                 includingSharedCache: true
@@ -274,13 +274,13 @@ struct SharedCacheScanTests {
         let definition = try FixtureLibrary()
         let addition = try FixtureLibrary(load: false)
         defer { definition.cleanup(); addition.cleanup() }
-        let addedImage = Mutex<RuntimeImageIdentity?>(nil)
+        let addedImage = Mutex<NativeImageIdentity?>(nil)
         let captures = Mutex(0)
         let resolver = RuntimeSymbolResolver(capturingSharedCacheSymbols: { image, _, _ in
             if image.identity == addedImage.withLock({ $0 }) { captures.withLock { $0 += 1 } }
             return nil
         })
-        let declaration = RuntimeDeclaration(
+        let declaration = NativeDeclaration(
             name: definition.namespace + "::add(int, int)",
             language: .cxx
         )
@@ -312,7 +312,7 @@ struct SharedCacheScanTests {
             guard image.identity == localImage, source == .loaded else { return nil }
             return capturedSources(named: name, at: address)
         })
-        let declaration = RuntimeDeclaration(name: name, language: .c)
+        let declaration = NativeDeclaration(name: name, language: .c)
         #expect(try resolver.resolve(declaration).source == .sharedCache)
 
         try addition.load()
@@ -338,7 +338,7 @@ struct SharedCacheScanTests {
             guard image.identity == functionImage, source == .loaded else { return nil }
             return capturedSources(named: name, at: address)
         })
-        let symbol = try resolver.resolve(RuntimeDeclaration(name: name, language: .c))
+        let symbol = try resolver.resolve(NativeDeclaration(name: name, language: .c))
         #expect(symbol.address == UInt64(address))
         #expect(symbol.source == .sharedCache)
     }
@@ -362,8 +362,8 @@ struct SharedCacheScanTests {
             guard image.identity == functionImage else { return nil }
             return capturedSources(named: name, at: address)
         })
-        #expect(throws: RuntimeResolutionError.invalidAddress) {
-            try resolver.resolve(RuntimeDeclaration(name: name, language: .c))
+        #expect(throws: ABIResolutionError.invalidAddress) {
+            try resolver.resolve(NativeDeclaration(name: name, language: .c))
         }
     }
 
@@ -394,9 +394,9 @@ struct SharedCacheScanTests {
                 imageIdentity: image.identity
             )
         })
-        let selector = RuntimeImageSelector.path(fixture.libraryURL)
-        let fallback = RuntimeDeclaration(name: "First::Fallback::one()", language: .cxx)
-        let requests: [RuntimeSymbolRequest] = [
+        let selector = ImageSelector.path(fixture.libraryURL)
+        let fallback = NativeDeclaration(name: "First::Fallback::one()", language: .cxx)
+        let requests: [NativeSymbolRequest] = [
             .init(
                 .init(name: "ABIBatchValue", language: .c),
                 fallbacks: [fallback],
@@ -429,7 +429,7 @@ struct SharedCacheScanTests {
         for result in results.dropLast() {
             #expect(try result.get().address == address)
         }
-        #expect(throws: RuntimeResolutionError.declarationNotFound(requests.last!.declaration)) {
+        #expect(throws: ABIResolutionError.declarationNotFound(requests.last!.declaration)) {
             try results.last!.get()
         }
         #expect(reads.withLock { $0 } == 1)
@@ -444,8 +444,8 @@ struct SharedCacheScanTests {
         defer { fixture.cleanup() }
         let address = try fixture.address(kind: 0)
         let gate = SharedCacheScanGate()
-        let declaration = RuntimeDeclaration(name: "ABIBridgePreparedScanValue", language: .c)
-        let selector = RuntimeImageSelector.path(fixture.libraryURL)
+        let declaration = NativeDeclaration(name: "ABIBridgePreparedScanValue", language: .c)
+        let selector = ImageSelector.path(fixture.libraryURL)
         let resolver = RuntimeSymbolResolver(capturingSharedCacheSymbols: { _, requested, source in
             source == .loaded
                 ? capturedSources(named: requested.name, at: address, gate: gate) : nil
@@ -480,9 +480,9 @@ struct SharedCacheScanTests {
         defer { fixture.cleanup() }
         let address = try fixture.address(kind: 0)
         let gate = SharedCacheScanGate()
-        let first = RuntimeDeclaration(name: "ABIBridgeFirstPreparedValue", language: .c)
-        let second = RuntimeDeclaration(name: "ABIBridgeSecondPreparedValue", language: .c)
-        let selector = RuntimeImageSelector.path(fixture.libraryURL)
+        let first = NativeDeclaration(name: "ABIBridgeFirstPreparedValue", language: .c)
+        let second = NativeDeclaration(name: "ABIBridgeSecondPreparedValue", language: .c)
+        let selector = ImageSelector.path(fixture.libraryURL)
         let resolver = RuntimeSymbolResolver(capturingSharedCacheSymbols: { _, requested, source in
             guard source == .loaded else { return nil }
             return capturedSources(
@@ -495,7 +495,7 @@ struct SharedCacheScanTests {
         let prepared = SharedCacheScanWorker("Prepared batch") {
             resolver.resolve(
                 [first, second].map {
-                    RuntimeSymbolRequest($0, in: [selector], loading: .loadedOnly)
+                    NativeSymbolRequest($0, in: [selector], loading: .loadedOnly)
                 }
             )
         }
@@ -523,15 +523,15 @@ struct SharedCacheScanTests {
         let resolver = RuntimeSymbolResolver(whileReadingIndex: { image in
             if image.identity == gatedIdentity { gate.read() }
         })
-        let gatedAdd = RuntimeDeclaration(name: gated.namespace + "::add(int, int)", language: .cxx)
-        let otherAdd = RuntimeDeclaration(name: other.namespace + "::add(int, int)", language: .cxx)
-        let counter = RuntimeDeclaration(
+        let gatedAdd = NativeDeclaration(name: gated.namespace + "::add(int, int)", language: .cxx)
+        let otherAdd = NativeDeclaration(name: other.namespace + "::add(int, int)", language: .cxx)
+        let counter = NativeDeclaration(
             name: other.namespace + "::counter",
             language: .cxx,
             kind: .data
         )
-        let gatedScope = RuntimeImageSelector.path(gated.libraryURL)
-        let otherScope = RuntimeImageSelector.path(other.libraryURL)
+        let gatedScope = ImageSelector.path(gated.libraryURL)
+        let otherScope = ImageSelector.path(other.libraryURL)
         let warm = try resolver.resolve(otherAdd, in: otherScope, loading: .loadedOnly)
         let deadline = DispatchTime.now() + 30
         let blocked = SharedCacheScanWorker("Gated index read") {
@@ -567,12 +567,12 @@ struct SharedCacheScanTests {
         let currentAddress = try fixture.address(kind: 2)
         #expect(oldAddress != currentAddress)
         let gate = SharedCacheScanGate()
-        let declaration = RuntimeDeclaration(
+        let declaration = NativeDeclaration(
             name: "ABIBridgeClearedScanValue",
             language: .c,
             kind: .data
         )
-        let selector = RuntimeImageSelector.path(fixture.libraryURL)
+        let selector = ImageSelector.path(fixture.libraryURL)
         let resolver = RuntimeSymbolResolver(capturingSharedCacheSymbols: { _, requested, source in
             guard source == .loaded else { return nil }
             return SharedCacheSymbols.CapturedSymbols(
@@ -613,12 +613,12 @@ struct SharedCacheScanTests {
         defer { fixture.cleanup() }
         let address = try fixture.address(kind: 0)
         let holder = Mutex<RuntimeSymbolResolver?>(nil)
-        let reentered = Mutex<Result<RuntimeSymbol, any Error>?>(nil)
+        let reentered = Mutex<Result<ResolvedSymbol, any Error>?>(nil)
         let resolver = RuntimeSymbolResolver(capturingSharedCacheSymbols: { _, requested, source in
             guard source == .loaded else { return nil }
             let resolver = holder.withLock { $0! }
             let result = Result {
-                try resolver.resolve(RuntimeDeclaration(name: "getpid", language: .c))
+                try resolver.resolve(NativeDeclaration(name: "getpid", language: .c))
             }
             reentered.withLock { $0 = result }
             resolver.removeCachedResults()
@@ -626,11 +626,11 @@ struct SharedCacheScanTests {
         })
         holder.withLock { $0 = resolver }
         defer { holder.withLock { $0 = nil } }
-        let selector = RuntimeImageSelector.path(fixture.libraryURL)
+        let selector = ImageSelector.path(fixture.libraryURL)
         let deadline = DispatchTime.now() + 30
         let lookup = SharedCacheScanWorker("Reentrant lookup") {
             try resolver.resolve(
-                RuntimeDeclaration(name: "ABIBridgeReentrantScanValue", language: .c),
+                NativeDeclaration(name: "ABIBridgeReentrantScanValue", language: .c),
                 in: selector,
                 loading: .loadedOnly
             )

@@ -86,7 +86,7 @@ final class SwiftOpaqueResultPlan: Sendable {
         if let getter = origin.range(of: ".getter : ") {
             origin = String(origin[..<getter.lowerBound]) + " : " + origin[getter.upperBound...]
         }
-        let symbolDescriptor = try resolver.resolve(
+        let symbolDescriptor = try resolver.runtime.resolve(
             .init(
                 name: "opaque type descriptor for <<opaque return type of " + origin + ">>",
                 language: .swift,
@@ -97,7 +97,7 @@ final class SwiftOpaqueResultPlan: Sendable {
         )
         let descriptor = try Descriptor(symbolDescriptor)
         let arguments = try descriptor.arguments(binding: binding)
-        let accessor = try resolver.resolve(
+        let accessor = try resolver.runtime.resolve(
             .init(name: "swift_getOpaqueTypeMetadata", language: .c),
             in: .automatic,
             loading: .loadedOnly
@@ -168,7 +168,7 @@ final class SwiftOpaqueResultPlan: Sendable {
         let capturedArgumentCount: Int
 
         init(_ descriptor: ResolvedSymbol) throws {
-            let raw = try withRuntimeErrors { try RuntimeOpaqueDescriptor(descriptor.runtimeValue) }
+            let raw = try RuntimeOpaqueDescriptor(descriptor)
             parameters = raw.parameters
             requirements = try raw.requirements.map {
                 Requirement(

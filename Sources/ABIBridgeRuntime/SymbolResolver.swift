@@ -41,7 +41,7 @@ package final class RuntimeSymbolResolver: Sendable {
     private let sharedCacheCapture:
         (
             @Sendable (
-                RuntimeImage, RuntimeDeclaration, SharedCacheSymbols.Source
+                NativeImage, NativeDeclaration, SharedCacheSymbols.Source
             ) -> SharedCacheSymbols.CapturedSymbols?
         )?
     package enum CachePublication: Sendable {
@@ -54,13 +54,13 @@ package final class RuntimeSymbolResolver: Sendable {
             ) -> Void
         )?
 
-    private let indexReading: (@Sendable (RuntimeImage) -> Void)?
+    private let indexReading: (@Sendable (NativeImage) -> Void)?
     private let tablesFreed: (@Sendable () -> Void)?
 
     package init(
         capturingSharedCacheSymbols capture:
             @escaping @Sendable (
-                RuntimeImage, RuntimeDeclaration, SharedCacheSymbols.Source
+                NativeImage, NativeDeclaration, SharedCacheSymbols.Source
             ) -> SharedCacheSymbols.CapturedSymbols?
     ) {
         lookupIndexRetention = Self.lookupIndexRetention
@@ -87,7 +87,7 @@ package final class RuntimeSymbolResolver: Sendable {
 
     /// - Parameter reading: Called while a lookup holds an image's symbol
     ///   tables, before it reads them.
-    package init(whileReadingIndex reading: @escaping @Sendable (RuntimeImage) -> Void) {
+    package init(whileReadingIndex reading: @escaping @Sendable (NativeImage) -> Void) {
         lookupIndexRetention = Self.lookupIndexRetention
         retirement = SymbolTableRetirement(limit: Self.retiredTableLimit)
         sharedCacheCapture = nil
@@ -121,13 +121,13 @@ package final class RuntimeSymbolResolver: Sendable {
     #endif
 
     private struct Scope: Hashable {
-        let selector: RuntimeImageSelector
-        let loading: RuntimeImageLoadingPolicy
+        let selector: ImageSelector
+        let loading: ImageLoadingPolicy
     }
 
     private final class PathImage: Sendable {
         let identity: RuntimeImagePathIdentity
-        let image: RuntimeImage
+        let image: NativeImage
         /// Whether the loader opened the file at the path. An image that was
         /// only found among the loaded ones can come from a file the path no
         /// longer names, so it does not answer a request to load the path.
@@ -137,7 +137,7 @@ package final class RuntimeSymbolResolver: Sendable {
 
         init(
             identity: RuntimeImagePathIdentity,
-            image: RuntimeImage,
+            image: NativeImage,
             isOpened: Bool,
             acquiringThread: UInt?,
             observation: RuntimePathObservation?
@@ -151,7 +151,7 @@ package final class RuntimeSymbolResolver: Sendable {
     }
 
     private struct RetainedImage {
-        let image: RuntimeImage
+        let image: NativeImage
         var acquiringThread: UInt?
     }
 
@@ -159,17 +159,17 @@ package final class RuntimeSymbolResolver: Sendable {
     // outside the resolver lock, including after a concurrent cache clear.
     private final class AutomaticScope: Sendable {
         struct ResultEntry: Sendable {
-            let result: Result<RuntimeSymbol, RuntimeResolutionError>
+            let result: Result<ResolvedSymbol, ABIResolutionError>
             let dependency: RuntimeCatalogDependency
         }
         let catalog: RuntimeImageCatalogSnapshot
         var revision: UInt64 { catalog.revision }
-        let images: [RuntimeImage]
-        let imageIdentities: Set<RuntimeImageIdentity>
-        let results: Mutex<[RuntimeDeclaration: ResultEntry]>
+        let images: [NativeImage]
+        let imageIdentities: Set<NativeImageIdentity>
+        let results: Mutex<[NativeDeclaration: ResultEntry]>
         init(
             catalog: RuntimeImageCatalogSnapshot,
-            images: [RuntimeImage],
+            images: [NativeImage],
             previous: AutomaticScope?
         ) {
             self.catalog = catalog; self.images = images
@@ -179,10 +179,10 @@ package final class RuntimeSymbolResolver: Sendable {
     }
 
     private enum SearchScope {
-        case images([RuntimeImage])
+        case images([NativeImage])
         case automatic(AutomaticScope)
-        case partial([RuntimeImage])
-        var images: [RuntimeImage] {
+        case partial([NativeImage])
+        var images: [NativeImage] {
             switch self {
             case .images(let images), .partial(let images): images
             case .automatic(let scope): scope.images
@@ -195,8 +195,8 @@ package final class RuntimeSymbolResolver: Sendable {
     }
 
     private func searchScope(
-        _ selector: RuntimeImageSelector,
-        loading: RuntimeImageLoadingPolicy
+        _ selector: ImageSelector,
+        loading: ImageLoadingPolicy
     ) throws -> SearchScope {
         guard selector == .automatic else {
             return .images(try acquire(selector, loading: loading))
@@ -231,13 +231,13 @@ package final class RuntimeSymbolResolver: Sendable {
     }
 
     private func resolve(
-        _ declaration: RuntimeDeclaration,
+        _ declaration: NativeDeclaration,
         in scope: SearchScope,
         relatedQueries: [SymbolQuery] = []
-    ) throws -> RuntimeSymbol {
+    ) throws -> ResolvedSymbol {
         guard !scope.images.isEmpty else {
             throw scope.isComplete
-                ? RuntimeResolutionError.imageNotLoaded : RuntimeResolutionError.imageUnavailable
+                ? ABIResolutionError.imageNotLoaded : ABIResolutionError.imageUnavailable
         }
         guard case .automatic(let cache) = scope else {
             if case .images(let images) = scope {
@@ -246,12 +246,12 @@ package final class RuntimeSymbolResolver: Sendable {
                     ($0.explicitResolutions[key], $0.cacheGeneration)
                 }
                 if let cached { return try cached.get() }
-                let result: Result<RuntimeSymbol, RuntimeResolutionError>
+                let result: Result<ResolvedSymbol, ABIResolutionError>
                 do {
                     result = .success(
                         try unique(declaration, images: images, relatedQueries: relatedQueries)
                     )
-                } catch let failure as RuntimeResolutionError {
+                } catch let failure as ABIResolutionError {
                     switch failure {
                     case .declarationNotFound, .ambiguousDeclaration, .invalidAddress:
                         result = .failure(failure)
@@ -267,8 +267,8 @@ package final class RuntimeSymbolResolver: Sendable {
             }
             do {
                 return try unique(declaration, images: scope.images, relatedQueries: relatedQueries)
-            } catch RuntimeResolutionError.declarationNotFound {
-                throw RuntimeResolutionError.imageUnavailable
+            } catch ABIResolutionError.declarationNotFound {
+                throw ABIResolutionError.imageUnavailable
             }
         }
         let key = declaration
@@ -276,7 +276,7 @@ package final class RuntimeSymbolResolver: Sendable {
             cached.dependency.record()
             return try cached.result.get()
         }
-        let result: Result<RuntimeSymbol, RuntimeResolutionError>
+        let result: Result<ResolvedSymbol, ABIResolutionError>
         do {
             result = .success(
                 try unique(
@@ -285,14 +285,14 @@ package final class RuntimeSymbolResolver: Sendable {
                     relatedQueries: relatedQueries
                 )
             )
-        } catch let failure as RuntimeResolutionError {
+        } catch let failure as ABIResolutionError {
             switch failure {
             case .declarationNotFound, .ambiguousDeclaration, .invalidAddress:
                 result = .failure(failure)
             default: throw failure
             }
         }
-        let requiredImages: Set<RuntimeImageIdentity>
+        let requiredImages: Set<NativeImageIdentity>
         let includingSharedCache: Bool
         switch result {
         case .success(let symbol):
@@ -315,7 +315,7 @@ package final class RuntimeSymbolResolver: Sendable {
                     includingSharedCache: includingSharedCache
                 )
                 return true
-            } catch RuntimeResolutionError.declarationNotFound { return false }
+            } catch ABIResolutionError.declarationNotFound { return false }
         }
         dependency.record()
         let retired = cache.results.withLock { results in
@@ -326,16 +326,16 @@ package final class RuntimeSymbolResolver: Sendable {
     }
 
     private func acquire(
-        _ selector: RuntimeImageSelector,
-        loading: RuntimeImageLoadingPolicy
-    ) throws -> [RuntimeImage] {
+        _ selector: ImageSelector,
+        loading: ImageLoadingPolicy
+    ) throws -> [NativeImage] {
         switch selector {
         case .automatic: return try images(matching: selector)
         case .image(let image): return [loading == .ifNeeded ? try image.opened() : image]
         case .installName(let name):
             guard loading == .ifNeeded else { return try images(matching: selector) }
             try selector.validateTarget()
-            return [try RuntimeImage.opening(path: name)]
+            return [try NativeImage.opening(path: name)]
         case .path(let url):
             try selector.validateTarget()
             return try acquirePath(url.path, selector: selector, loading: loading)
@@ -345,22 +345,22 @@ package final class RuntimeSymbolResolver: Sendable {
             let loaded = try images(matching: selector)
             if loaded.count == 1 { return [try loaded[0].opened()] }
             if loaded.count > 1 {
-                throw RuntimeResolutionError.ambiguousImage(candidates: loaded.map(\.path))
+                throw ABIResolutionError.ambiguousImage(candidates: loaded.map(\.path))
             }
             let candidates = FrameworkImages.candidates(named: name)
             guard candidates.count <= 1 else {
-                throw RuntimeResolutionError.ambiguousImage(candidates: candidates.map(\.path))
+                throw ABIResolutionError.ambiguousImage(candidates: candidates.map(\.path))
             }
             guard let target = candidates.first else { return [] }
-            return [try RuntimeImage.opening(path: target.path)]
+            return [try NativeImage.opening(path: target.path)]
         }
     }
 
     private func acquirePath(
         _ path: String,
-        selector: RuntimeImageSelector,
-        loading: RuntimeImageLoadingPolicy
-    ) throws -> [RuntimeImage] {
+        selector: ImageSelector,
+        loading: ImageLoadingPolicy
+    ) throws -> [NativeImage] {
         let key = Array(path.utf8)
         let thread = UInt(bitPattern: pthread_self())
         let (cached, generation) = state.withLock { ($0.pathImages[key], $0.cacheGeneration) }
@@ -379,9 +379,9 @@ package final class RuntimeSymbolResolver: Sendable {
         }
         let identity = RuntimeImagePathIdentity(path: path)
         let observation = identity == .sharedCache ? nil : pathObservations.observe(path)
-        let image: RuntimeImage
+        let image: NativeImage
         if loading == .ifNeeded {
-            image = try RuntimeImage.opening(path: path)
+            image = try NativeImage.opening(path: path)
         } else {
             // Matching compares the path with every loaded image, so the one
             // image it finds is remembered like an opened one.
@@ -419,15 +419,15 @@ package final class RuntimeSymbolResolver: Sendable {
     }
 
     package func acquireImages(
-        _ selector: RuntimeImageSelector,
-        loading: RuntimeImageLoadingPolicy
-    ) throws -> [RuntimeImage] {
+        _ selector: ImageSelector,
+        loading: ImageLoadingPolicy
+    ) throws -> [NativeImage] {
         beginLookup()
         defer { endLookup() }
         return try acquire(selector, loading: loading)
     }
 
-    package func images(matching selector: RuntimeImageSelector) throws -> [RuntimeImage] {
+    package func images(matching selector: ImageSelector) throws -> [NativeImage] {
         beginLookup()
         defer { endLookup() }
         let catalog = try RuntimeImageSnapshot.catalog()
@@ -452,12 +452,12 @@ package final class RuntimeSymbolResolver: Sendable {
     private func retain(
         _ snapshots: [RuntimeImageSnapshot],
         skippingUnavailable: Bool
-    ) throws -> (images: [RuntimeImage], isComplete: Bool) {
+    ) throws -> (images: [NativeImage], isComplete: Bool) {
         let thread = UInt(bitPattern: pthread_self())
         let (retained, generation) = state.withLock { state in
             (snapshots.map { state.retainedImages[$0.identity] }, state.cacheGeneration)
         }
-        var images: [RuntimeImage] = []
+        var images: [NativeImage] = []
         var isComplete = true
         for (snapshot, cached) in zip(snapshots, retained) {
             if let cached, cached.acquiringThread == nil || cached.acquiringThread == thread {
@@ -482,10 +482,10 @@ package final class RuntimeSymbolResolver: Sendable {
                 } else {
                     images.append(image)
                 }
-            } catch RuntimeResolutionError.imageChanged {
+            } catch ABIResolutionError.imageChanged {
                 // This generation disappeared; add/remove already advances the revision.
                 continue
-            } catch RuntimeResolutionError.imageUnavailable where skippingUnavailable {
+            } catch ABIResolutionError.imageUnavailable where skippingUnavailable {
                 isComplete = false
             }
         }
@@ -493,10 +493,10 @@ package final class RuntimeSymbolResolver: Sendable {
     }
 
     package func resolve(
-        _ declaration: RuntimeDeclaration,
-        in selector: RuntimeImageSelector = .automatic,
-        loading: RuntimeImageLoadingPolicy = .ifNeeded
-    ) throws -> RuntimeSymbol {
+        _ declaration: NativeDeclaration,
+        in selector: ImageSelector = .automatic,
+        loading: ImageLoadingPolicy = .ifNeeded
+    ) throws -> ResolvedSymbol {
         beginLookup()
         defer { endLookup() }
         try validate(declaration)
@@ -504,10 +504,10 @@ package final class RuntimeSymbolResolver: Sendable {
     }
 
     package func resolve(
-        _ declaration: RuntimeDeclaration,
-        in image: RuntimeImage,
-        loading: RuntimeImageLoadingPolicy = .ifNeeded
-    ) throws -> RuntimeSymbol {
+        _ declaration: NativeDeclaration,
+        in image: NativeImage,
+        loading: ImageLoadingPolicy = .ifNeeded
+    ) throws -> ResolvedSymbol {
         beginLookup()
         defer { endLookup() }
         try validate(declaration)
@@ -517,14 +517,14 @@ package final class RuntimeSymbolResolver: Sendable {
         )
     }
 
-    package func resolve(_ request: RuntimeSymbolRequest) throws -> RuntimeSymbol {
+    package func resolve(_ request: NativeSymbolRequest) throws -> ResolvedSymbol {
         beginLookup()
         defer { endLookup() }
         var scopes: [Scope: Result<SearchScope, any Error>] = [:]
         return try resolve(request, scopes: &scopes)
     }
 
-    package func resolve(_ requests: [RuntimeSymbolRequest]) -> [Result<RuntimeSymbol, any Error>] {
+    package func resolve(_ requests: [NativeSymbolRequest]) -> [Result<ResolvedSymbol, any Error>] {
         beginLookup()
         defer { endLookup() }
         var scopes: [Scope: Result<SearchScope, any Error>] = [:]
@@ -542,11 +542,11 @@ package final class RuntimeSymbolResolver: Sendable {
     }
 
     private func resolve(
-        _ request: RuntimeSymbolRequest,
+        _ request: NativeSymbolRequest,
         scopes: inout [Scope: Result<SearchScope, any Error>],
         relatedQueries: [Scope: [SymbolQuery]] = [:]
-    ) throws -> RuntimeSymbol {
-        var missing: RuntimeResolutionError = .imageNotLoaded
+    ) throws -> ResolvedSymbol {
+        var missing: ABIResolutionError = .imageNotLoaded
         for (index, candidate) in ([request.declaration] + request.fallbacks).enumerated() {
             do {
                 return try resolveAliases(
@@ -557,7 +557,7 @@ package final class RuntimeSymbolResolver: Sendable {
                     scopes: &scopes,
                     relatedQueries: relatedQueries
                 )
-            } catch let error as RuntimeResolutionError {
+            } catch let error as ABIResolutionError {
                 switch error {
                 case .imageNotLoaded, .declarationNotFound:
                     if index == 0 { missing = error }
@@ -569,15 +569,15 @@ package final class RuntimeSymbolResolver: Sendable {
     }
 
     private func resolveAliases(
-        _ primary: RuntimeDeclaration,
-        alternatives: [RuntimeDeclaration],
-        in imageScopes: [RuntimeImageSelector],
-        loading: RuntimeImageLoadingPolicy,
+        _ primary: NativeDeclaration,
+        alternatives: [NativeDeclaration],
+        in imageScopes: [ImageSelector],
+        loading: ImageLoadingPolicy,
         scopes: inout [Scope: Result<SearchScope, any Error>],
         relatedQueries: [Scope: [SymbolQuery]]
-    ) throws -> RuntimeSymbol {
+    ) throws -> ResolvedSymbol {
         for declaration in [primary] + alternatives { try validate(declaration) }
-        var missing: RuntimeResolutionError = .imageNotLoaded
+        var missing: ABIResolutionError = .imageNotLoaded
         for scope in imageScopes {
             let key = Scope(selector: scope, loading: loading)
             let scopeResult: Result<SearchScope, any Error>
@@ -594,10 +594,10 @@ package final class RuntimeSymbolResolver: Sendable {
             }
             let search = try scopeResult.get()
             guard !search.images.isEmpty else {
-                if !search.isComplete { throw RuntimeResolutionError.imageUnavailable }
+                if !search.isComplete { throw ABIResolutionError.imageUnavailable }
                 continue
             }
-            var match: RuntimeSymbol?
+            var match: ResolvedSymbol?
             for declaration in [primary] + alternatives {
                 do {
                     let found = try resolve(
@@ -609,7 +609,7 @@ package final class RuntimeSymbolResolver: Sendable {
                         guard previous.address == found.address,
                             previous.image.identity == found.image.identity
                         else {
-                            throw RuntimeResolutionError.ambiguousDeclaration(
+                            throw ABIResolutionError.ambiguousDeclaration(
                                 primary,
                                 candidates: [previous.declaration.name, found.declaration.name]
                             )
@@ -617,16 +617,16 @@ package final class RuntimeSymbolResolver: Sendable {
                     } else {
                         match = found
                     }
-                } catch RuntimeResolutionError.declarationNotFound {
+                } catch ABIResolutionError.declarationNotFound {
                     continue
-                } catch RuntimeResolutionError.imageUnavailable where !search.isComplete {
+                } catch ABIResolutionError.imageUnavailable where !search.isComplete {
                     // Unavailable images do not hide an alias already found in
                     // this scope, or prevent another available alias matching.
                     continue
                 }
             }
             if let match { return match }
-            if !search.isComplete { throw RuntimeResolutionError.imageUnavailable }
+            if !search.isComplete { throw ABIResolutionError.imageUnavailable }
             missing = .declarationNotFound(primary)
         }
         throw missing
@@ -634,8 +634,8 @@ package final class RuntimeSymbolResolver: Sendable {
 
     package func image(
         forSwiftClass type: AnyClass,
-        lookup: () throws -> RuntimeImage
-    ) throws -> RuntimeImage {
+        lookup: () throws -> NativeImage
+    ) throws -> NativeImage {
         beginLookup()
         defer { endLookup() }
         let key = ObjectIdentifier(type)
@@ -659,9 +659,9 @@ package final class RuntimeSymbolResolver: Sendable {
     ///   shared cache's local symbols describe, even when the images contain
     ///   other candidates.
     package func swiftDeclarationCandidates(
-        _ declaration: RuntimeDeclaration,
-        in selector: RuntimeImageSelector,
-        loading: RuntimeImageLoadingPolicy,
+        _ declaration: NativeDeclaration,
+        in selector: ImageSelector,
+        loading: ImageLoadingPolicy,
         extensionsOnly: Bool = false,
         includingSharedCache: Bool = false
     ) throws -> [RuntimeSwiftCandidate] {
@@ -685,9 +685,9 @@ package final class RuntimeSymbolResolver: Sendable {
     /// - Parameter module: The module whose symbols are read instead of the
     ///   declaration's own, such as a conforming type's module for its witnesses.
     package func swiftDeclarationCandidates(
-        _ declaration: RuntimeDeclaration,
-        in image: RuntimeImage?,
-        loading: RuntimeImageLoadingPolicy = .loadedOnly,
+        _ declaration: NativeDeclaration,
+        in image: NativeImage?,
+        loading: ImageLoadingPolicy = .loadedOnly,
         module: String? = nil,
         extensionsOnly: Bool = false,
         includingSharedCache: Bool = false
@@ -708,8 +708,8 @@ package final class RuntimeSymbolResolver: Sendable {
     }
 
     package func swiftDeclarationCandidates(
-        _ declaration: RuntimeDeclaration,
-        in images: [RuntimeImage],
+        _ declaration: NativeDeclaration,
+        in images: [NativeImage],
         extensionsOnly: Bool = false,
         includingSharedCache: Bool = false
     ) throws -> [RuntimeSwiftCandidate] {
@@ -737,8 +737,8 @@ package final class RuntimeSymbolResolver: Sendable {
     package func swiftMemberCandidates(
         _ match: SwiftMemberMatch,
         owner: String,
-        in selector: RuntimeImageSelector,
-        loading: RuntimeImageLoadingPolicy,
+        in selector: ImageSelector,
+        loading: ImageLoadingPolicy,
         extensionsOnly: Bool = false,
         includingSharedCache: Bool = false
     ) throws -> [RuntimeSwiftCandidate] {
@@ -760,8 +760,8 @@ package final class RuntimeSymbolResolver: Sendable {
     package func swiftMemberCandidates(
         _ match: SwiftMemberMatch,
         owner: String,
-        in image: RuntimeImage?,
-        loading: RuntimeImageLoadingPolicy = .loadedOnly,
+        in image: NativeImage?,
+        loading: ImageLoadingPolicy = .loadedOnly,
         module: String? = nil,
         extensionsOnly: Bool = false,
         includingSharedCache: Bool = false
@@ -830,7 +830,7 @@ package final class RuntimeSymbolResolver: Sendable {
             scope.images.map { state.index(for: $0, makingIndex: makeIndex) }
         }
         func matches(
-            _ source: RuntimeSymbol.Source,
+            _ source: ResolvedSymbol.Source,
             in indexes: [SymbolIndex]
         ) -> [RuntimeSwiftCandidate] {
             indexes.flatMap {
@@ -858,7 +858,7 @@ package final class RuntimeSymbolResolver: Sendable {
                 !implemented.contains($0.record.identity)
             }
             if fallback.isEmpty && implemented.isEmpty && !scope.isComplete {
-                throw RuntimeResolutionError.imageUnavailable
+                throw ABIResolutionError.imageUnavailable
             }
             return record(primary + fallback, searchingSharedCache: true)
         }
@@ -943,7 +943,7 @@ package final class RuntimeSymbolResolver: Sendable {
         withExtendedLifetime(removed) {}
     }
 
-    package func importIndex(for image: RuntimeImage) throws -> ImportIndex {
+    package func importIndex(for image: NativeImage) throws -> ImportIndex {
         beginLookup()
         defer { endLookup() }
         let (cached, generation) = state.withLock {
@@ -975,7 +975,7 @@ package final class RuntimeSymbolResolver: Sendable {
         let (size, overflow) = entryCount.multipliedReportingOverflow(by: MemoryLayout<UInt>.size)
         guard entryCount >= 0, !overflow, addressPoint != 0, UInt(size) <= UInt.max - addressPoint
         else {
-            throw RuntimeResolutionError.invalidAddress
+            throw ABIResolutionError.invalidAddress
         }
         if let cached = state.withLock({ $0.virtualTables[addressPoint] }) {
             return try cached.match(named: name, addressPoint: addressPoint, entryCount: entryCount)
@@ -987,7 +987,7 @@ package final class RuntimeSymbolResolver: Sendable {
                 $0.identity.headerAddress == UInt64(UInt(bitPattern: header))
             })
         else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "The virtual table has no loaded-image metadata; supply explicit adapter metadata"
             )
         }
@@ -1028,25 +1028,25 @@ package final class RuntimeSymbolResolver: Sendable {
         return result
     }
 
-    private func validate(_ declaration: RuntimeDeclaration) throws {
-        guard declaration.language != .objectiveC || declaration.nameForm != .source else {
-            throw RuntimeResolutionError.unsupportedDeclaration(
+    private func validate(_ declaration: NativeDeclaration) throws {
+        guard declaration.language != .objc || declaration.nameForm != .source else {
+            throw ABIResolutionError.unsupportedDeclaration(
                 "Objective-C selectors require the invocation frontend."
             )
         }
     }
 
     private enum LookupCandidate {
-        case symbol(RuntimeSymbol)
+        case symbol(ResolvedSymbol)
         case index(SymbolIndex)
     }
 
     private func unique(
-        _ declaration: RuntimeDeclaration,
-        images: [RuntimeImage],
+        _ declaration: NativeDeclaration,
+        images: [NativeImage],
         includingSharedCache: Bool = true,
         relatedQueries: [SymbolQuery] = []
-    ) throws -> RuntimeSymbol {
+    ) throws -> ResolvedSymbol {
         beginLookup()
         defer { endLookup() }
         // A lookup keeps one snapshot through explicit invalidation, including
@@ -1073,7 +1073,7 @@ package final class RuntimeSymbolResolver: Sendable {
             if case .index(let index) = candidate { return index }
             return nil
         }
-        func cachedSymbols(_ source: RuntimeSymbol.Source) -> [RuntimeSymbol] {
+        func cachedSymbols(_ source: ResolvedSymbol.Source) -> [ResolvedSymbol] {
             candidates.compactMap { candidate in
                 if case .symbol(let symbol) = candidate, symbol.source == source { return symbol }
                 return nil
@@ -1096,7 +1096,7 @@ package final class RuntimeSymbolResolver: Sendable {
             }
         }
         var hasKindMismatch = false
-        func matches(_ source: RuntimeSymbol.Source) throws -> [RuntimeSymbol] {
+        func matches(_ source: ResolvedSymbol.Source) throws -> [ResolvedSymbol] {
             var symbols = cachedSymbols(source)
             for index in indexes {
                 switch try index.resolveCandidate(query, source: source) {
@@ -1124,7 +1124,7 @@ package final class RuntimeSymbolResolver: Sendable {
         }
         loadSharedCacheSymbols(for: query, into: indexes, relatedQueries: relatedQueries)
         let fallback = try matches(.sharedCache)
-        if fallback.isEmpty && hasKindMismatch { throw RuntimeResolutionError.invalidAddress }
+        if fallback.isEmpty && hasKindMismatch { throw ABIResolutionError.invalidAddress }
         return try select(declaration, from: fallback)
     }
 
@@ -1135,7 +1135,7 @@ package final class RuntimeSymbolResolver: Sendable {
     /// symbols: it omits the generic signature of a constrained extension.
     package func exportedSwiftTypeDeclaration(
         at address: UInt64,
-        in image: RuntimeImage
+        in image: NativeImage
     ) -> String? {
         withIndex(for: image) { $0.exportedSwiftTypeDeclaration(at: address) }
     }
@@ -1144,14 +1144,14 @@ package final class RuntimeSymbolResolver: Sendable {
     /// whose descriptor is at `descriptor`.
     package func swiftWitnesses(
         ofConformanceAt descriptor: UInt64,
-        in image: RuntimeImage
+        in image: NativeImage
     ) -> [RuntimeSwiftCandidate] {
         withIndex(for: image) { $0.swiftWitnesses(ofConformanceAt: descriptor) }
     }
 
     /// The address of the protocol conformance descriptor that `image` names
     /// `name`, as the remangler spells it.
-    package func swiftConformanceDescriptor(named name: String, in image: RuntimeImage) -> UInt64? {
+    package func swiftConformanceDescriptor(named name: String, in image: NativeImage) -> UInt64? {
         withIndex(for: image) { $0.swiftConformanceDescriptor(named: name) }
     }
 
@@ -1159,7 +1159,7 @@ package final class RuntimeSymbolResolver: Sendable {
     /// `address`, as the remangler spells them.
     package func swiftMethodDescriptorRequirements(
         at address: UInt64,
-        in image: RuntimeImage
+        in image: NativeImage
     ) -> Set<String> {
         withIndex(for: image) { $0.swiftMethodDescriptorRequirements(at: address) }
     }
@@ -1168,7 +1168,7 @@ package final class RuntimeSymbolResolver: Sendable {
     /// names the Swift nominal type descriptor at `address`, in its exports
     /// or its symbol table. Only local symbols name the descriptor of a
     /// private or local type, and stripping the image removes them.
-    package func swiftTypeDeclaration(at address: UInt64, in image: RuntimeImage) -> String? {
+    package func swiftTypeDeclaration(at address: UInt64, in image: NativeImage) -> String? {
         withIndex(for: image) { $0.swiftTypeDeclaration(at: address) }
     }
 
@@ -1183,7 +1183,7 @@ package final class RuntimeSymbolResolver: Sendable {
     ///   declared in an extension belongs to the extension's module.
     package func hasTrivialStoredVariableDescriptor(
         declaredBy module: String,
-        in image: RuntimeImage
+        in image: NativeImage
     ) -> Bool {
         withIndex(for: image) { $0.hasTrivialStoredVariableDescriptor(declaredBy: module) }
     }
@@ -1195,7 +1195,7 @@ package final class RuntimeSymbolResolver: Sendable {
     /// underlying type instead.
     package func swiftPropertyDeclarations(
         ofTypeAt address: UInt64,
-        in image: RuntimeImage
+        in image: NativeImage
     ) -> [String: Bool] {
         withIndex(for: image) { $0.swiftPropertyDeclarations(ofTypeAt: address) }
     }
@@ -1205,14 +1205,14 @@ package final class RuntimeSymbolResolver: Sendable {
     package func exportedSymbols(
         withPrefix prefix: String,
         endingWith suffixes: [String] = [],
-        in image: RuntimeImage
+        in image: NativeImage
     ) -> [IndexedSymbol] {
         withIndex(for: image) { $0.exportedSymbols(withPrefix: prefix, endingWith: suffixes) }
     }
 
     package func swiftNominalTypeName(
         at address: UInt64,
-        in image: RuntimeImage,
+        in image: NativeImage,
         suggestedName: String
     ) throws -> String? {
         let query = SymbolQuery(
@@ -1240,7 +1240,7 @@ package final class RuntimeSymbolResolver: Sendable {
     }
 
     private func withIndex<Value>(
-        for image: RuntimeImage,
+        for image: NativeImage,
         _ body: (SymbolIndex) throws -> Value
     ) rethrows -> Value {
         beginLookup()
@@ -1248,7 +1248,7 @@ package final class RuntimeSymbolResolver: Sendable {
         return try body(state.withLock { $0.index(for: image, makingIndex: makeIndex) })
     }
 
-    private func makeIndex(for image: RuntimeImage) -> SymbolIndex {
+    private func makeIndex(for image: NativeImage) -> SymbolIndex {
         #if DEBUG
         if indexReading != nil || tablesFreed != nil {
             return SymbolIndex(
@@ -1346,36 +1346,36 @@ package final class RuntimeSymbolResolver: Sendable {
     }
 
     private func select(
-        _ declaration: RuntimeDeclaration,
-        from matches: [RuntimeSymbol]
-    ) throws -> RuntimeSymbol {
+        _ declaration: NativeDeclaration,
+        from matches: [ResolvedSymbol]
+    ) throws -> ResolvedSymbol {
         guard let result = matches.first else {
-            throw RuntimeResolutionError.declarationNotFound(declaration)
+            throw ABIResolutionError.declarationNotFound(declaration)
         }
         guard matches.count > 1 else { return result }
         if let definition = try RuntimeUniquedRecord.representative(of: matches) {
             return definition
         }
-        throw RuntimeResolutionError.ambiguousDeclaration(
+        throw ABIResolutionError.ambiguousDeclaration(
             declaration,
             candidates: matches.map { $0.image.path }
         )
     }
 
     private struct SearchKey: Hashable {
-        let images: [RuntimeImageIdentity]
-        let declaration: RuntimeDeclaration
+        let images: [NativeImageIdentity]
+        let declaration: NativeDeclaration
     }
 
     private struct SymbolKey: Hashable {
-        let image: RuntimeImageIdentity
-        let declaration: RuntimeDeclaration
-        let source: RuntimeSymbol.Source
+        let image: NativeImageIdentity
+        let declaration: NativeDeclaration
+        let source: ResolvedSymbol.Source
     }
 
     private struct LookupIndexes {
-        var indexes: [RuntimeImageIdentity: SymbolIndex] = [:]
-        var queries: [RuntimeDeclaration: SymbolQuery] = [:]
+        var indexes: [NativeImageIdentity: SymbolIndex] = [:]
+        var queries: [NativeDeclaration: SymbolQuery] = [:]
         var isEmpty: Bool { indexes.isEmpty && queries.isEmpty }
     }
 
@@ -1388,13 +1388,13 @@ package final class RuntimeSymbolResolver: Sendable {
         /// is scheduled.
         var lookupIndexRelease: DispatchTime?
         var automatic: AutomaticScope?
-        var classImages: [ObjectIdentifier: RuntimeImage] = [:]
+        var classImages: [ObjectIdentifier: NativeImage] = [:]
         var pathImages: [[UInt8]: PathImage] = [:]
-        var resolvedSymbols: [SymbolKey: RuntimeSymbol] = [:]
-        var explicitResolutions: [SearchKey: Result<RuntimeSymbol, RuntimeResolutionError>] = [:]
-        var retainedImages: [RuntimeImageIdentity: RetainedImage] = [:]
-        var imports: [RuntimeImageIdentity: ImportIndex] = [:]
-        var virtualEntries: [RuntimeImageIdentity: VirtualEntryIndex] = [:]
+        var resolvedSymbols: [SymbolKey: ResolvedSymbol] = [:]
+        var explicitResolutions: [SearchKey: Result<ResolvedSymbol, ABIResolutionError>] = [:]
+        var retainedImages: [NativeImageIdentity: RetainedImage] = [:]
+        var imports: [NativeImageIdentity: ImportIndex] = [:]
+        var virtualEntries: [NativeImageIdentity: VirtualEntryIndex] = [:]
         var virtualTables: [UInt: VirtualEntryIndex] = [:]
 
         mutating func removeLookupIndexes() -> LookupIndexes {
@@ -1413,8 +1413,8 @@ package final class RuntimeSymbolResolver: Sendable {
         }
 
         mutating func index(
-            for image: RuntimeImage,
-            makingIndex makeIndex: (RuntimeImage) -> SymbolIndex
+            for image: NativeImage,
+            makingIndex makeIndex: (NativeImage) -> SymbolIndex
         ) -> SymbolIndex {
             if let cached = lookups.indexes[image.identity] { return cached }
             let retained =

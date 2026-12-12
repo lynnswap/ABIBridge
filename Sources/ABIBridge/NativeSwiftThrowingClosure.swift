@@ -108,7 +108,7 @@ extension SwiftClosureCallbackOwner {
             return factory.map { Unmanaged.passRetained($0).toOpaque() }
         }
         self.init(
-            try withRuntimeErrors { try interface.runtime.closureEntry(functions: functions) }
+            try interface.runtime.closureEntry(functions: functions)
         )
     }
 }

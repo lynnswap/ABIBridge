@@ -19,15 +19,15 @@ package struct RuntimeOpaqueDescriptor {
     package let shapeCount: Int
     package let capturedArgumentCount: Int
 
-    package init(_ descriptor: RuntimeSymbol) throws {
+    package init(_ descriptor: ResolvedSymbol) throws {
         let extent = descriptor.sectionRange.upperBound - descriptor.address
         guard extent >= 16 else {
-            throw RuntimeResolutionError.metadataUnavailable("Incomplete opaque descriptor.")
+            throw ABIResolutionError.metadataUnavailable("Incomplete opaque descriptor.")
         }
         self = try unsafe descriptor.withUnsafeAddress { address in
             let flags = address.loadUnaligned(as: UInt32.self)
             guard flags & 0x1f == 4, flags & 0x80 != 0 else {
-                throw RuntimeResolutionError.metadataUnavailable(
+                throw ABIResolutionError.metadataUnavailable(
                     "Expected an opaque type descriptor."
                 )
             }
@@ -42,7 +42,7 @@ package struct RuntimeOpaqueDescriptor {
             guard count > 0, underlying > 0, keyCount >= underlying,
                 requirementsOffset + requirementCount * 12 <= extent
             else {
-                throw RuntimeResolutionError.metadataUnavailable(
+                throw ABIResolutionError.metadataUnavailable(
                     "Incomplete opaque generic context."
                 )
             }
@@ -63,7 +63,7 @@ package struct RuntimeOpaqueDescriptor {
             if genericFlags & 1 != 0 {
                 let offset = requirementsOffset + requirementCount * 12
                 guard offset + 4 <= extent else {
-                    throw RuntimeResolutionError.metadataUnavailable(
+                    throw ABIResolutionError.metadataUnavailable(
                         "Incomplete opaque pack shapes."
                     )
                 }
@@ -74,7 +74,7 @@ package struct RuntimeOpaqueDescriptor {
                     address.loadUnaligned(fromByteOffset: offset + 2, as: UInt16.self)
                 )
                 guard offset + 4 + packCount * 8 <= extent else {
-                    throw RuntimeResolutionError.metadataUnavailable(
+                    throw ABIResolutionError.metadataUnavailable(
                         "Incomplete opaque pack shapes."
                     )
                 }

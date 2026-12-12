@@ -159,7 +159,7 @@ func consumeImportedHookFailure(
     _ failure: OpaquePointer?,
     declaration: NativeDeclaration?
 ) -> any Error {
-    guard let failure, let declaration else { return consumeNativeCallFailure(failure) }
+    guard let failure, let declaration else { return consumeRuntimeCallFailure(failure) }
     defer { ABIReleaseResolutionFailure(failure) }
     return importedHookFailure(failure, declaration: declaration)
 }
@@ -217,8 +217,8 @@ extension ABIRuntime {
                 "Imported-call hooks require a fixed C ABI signature."
             )
         }
-        let selection = try ImportedFunctionSelection(
-            resolver: resolver,
+        let selection = try RuntimeImportedFunctionSelection(
+            resolver: resolver.runtime,
             declaration: declaration,
             importer: importer,
             provider: provider

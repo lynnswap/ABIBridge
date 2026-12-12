@@ -57,7 +57,7 @@ struct VirtualHookTests {
             let resolver = SymbolResolver()
             let libraryURL = library.libraryURL
             func address<T>(_ name: String, as: T.Type) throws -> T {
-                let symbol = try resolver.resolve(
+                let symbol = try resolver.runtime.resolve(
                     .init(name: name, language: .c),
                     in: .path(libraryURL)
                 )

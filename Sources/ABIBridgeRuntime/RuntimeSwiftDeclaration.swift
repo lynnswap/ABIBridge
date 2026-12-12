@@ -294,7 +294,7 @@ package struct RuntimeSwiftTypeIdentity: Hashable, Sendable {
 
     package init(
         metadata: Any.Type,
-        in image: RuntimeImage,
+        in image: NativeImage,
         resolver: RuntimeSymbolResolver
     ) throws {
         let pointer = unsafeBitCast(metadata, to: UnsafeRawPointer.self)
@@ -306,13 +306,13 @@ package struct RuntimeSwiftTypeIdentity: Hashable, Sendable {
                 ABICopySwiftTypeSyntax($0.baseAddress, $0.count - 1)
             })
         else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "The member owner's type declaration is unavailable."
             )
         }
         defer { ABIReleaseSwiftSyntax(syntax) }
         guard let root = ABISwiftSyntaxRoot(syntax), let identity = Self(node: root) else {
-            throw RuntimeResolutionError.metadataUnavailable(
+            throw ABIResolutionError.metadataUnavailable(
                 "The member owner's type declaration cannot be decoded."
             )
         }
@@ -417,10 +417,10 @@ package struct RuntimeSwiftPropertySymbol: Hashable, Sendable {
 /// A Swift symbol found for a member lookup, with what it declares.
 package struct RuntimeSwiftCandidate: Sendable {
     /// The symbol itself, named by its own demangled spelling.
-    package let symbol: RuntimeSymbol
+    package let symbol: ResolvedSymbol
     package let record: RuntimeSwiftDeclaration
     /// The declaration the symbol defines or dispatches.
-    package let declaration: RuntimeDeclaration
+    package let declaration: NativeDeclaration
     /// The declaration's name without the module of an extension that declares it.
     package let memberName: String
 }

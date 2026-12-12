@@ -123,7 +123,7 @@ struct SwiftMemberQuery {
     /// requirements of the candidate's context. Records decide static-ness
     /// and which initializer entry a symbol is, so neither spelling's
     /// `static` or `__allocating_init` takes part.
-    func spells(_ candidate: SwiftCandidate, ignoringOwner: Bool = false) -> Bool {
+    func spells(_ candidate: RuntimeSwiftCandidate, ignoringOwner: Bool = false) -> Bool {
         let names = [candidate.declaration.name, candidate.memberName]
         let spellings = names + names.compactMap(SymbolIndex.operatorAlias)
         guard qualifier == nil || ignoringOwner else {

@@ -55,7 +55,7 @@ struct SwiftGenericBinding: Sendable {
     private let knownTypes: [[UInt8]: Any.Type]
     /// The descriptors of the private and local types that the caller's
     /// types name, keyed by the declarations that establish them.
-    private let anonymousContextDescriptors: [[UInt8]: SwiftNominalDescriptor]
+    private let anonymousContextDescriptors: [[UInt8]: RuntimeNominalDescriptor]
     /// The caller's private and local types whose declarations are not
     /// established.
     private let undeclaredTypes: [Any.Type]
@@ -175,7 +175,7 @@ struct SwiftGenericBinding: Sendable {
         // The runtime names a private or local type by its anonymous
         // context's address. Its declaration, which a declared type spells,
         // comes from the same evidence as a closure discriminator's.
-        var declared: [[UInt8]: SwiftNominalDescriptor] = [:]
+        var declared: [[UInt8]: RuntimeNominalDescriptor] = [:]
         var undeclared: [Any.Type] = []
         let roots =
             valueABIs.keys.map(\.metadata) + bound.values.flatMap(\.types) + signature.parameters
@@ -190,7 +190,7 @@ struct SwiftGenericBinding: Sendable {
             if let name = DeclarationKey.demangle("$s" + declaration, language: .swift),
                 let key = try? Self.key(name),
                 let address = ABISwiftTypeDescriptor(metadata),
-                let descriptor = try? SwiftNominalDescriptor(address: address)
+                let descriptor = try? RuntimeNominalDescriptor(address: address)
             {
                 declared[key] = descriptor
             }
@@ -234,7 +234,7 @@ struct SwiftGenericBinding: Sendable {
                     subject: subject,
                     name: name,
                     descriptor: try SwiftProtocolDescriptor(
-                        resolver.resolve(
+                        resolver.runtime.resolve(
                             .init(
                                 name: "protocol descriptor for " + name,
                                 language: .swift,
@@ -269,7 +269,7 @@ struct SwiftGenericBinding: Sendable {
                     }
                     witnesses.append(UInt(bitPattern: witness))
                     if let address = ABISwiftConformanceDescriptor(witness),
-                        let image = try swiftImplementationImage(containing: address)
+                        let image = try runtimeImplementationImage(containing: address)
                     {
                         images.append(image)
                     }
@@ -786,7 +786,7 @@ struct SwiftGenericBinding: Sendable {
             }
             // An alias or associated-type projection has no nominal descriptor of its own.
             guard name.contains("."),
-                (try? resolver.resolve(
+                (try? resolver.runtime.resolve(
                     .init(
                         name: "nominal type descriptor for " + name,
                         language: .swift,
@@ -1048,7 +1048,7 @@ struct SwiftGenericBinding: Sendable {
             }
             if result.isEmpty && !isArchetype(subject) {
                 let descriptor = SwiftProtocolDescriptor(
-                    try resolver.resolve(
+                    try resolver.runtime.resolve(
                         .init(
                             name: "protocol descriptor for " + protocolName,
                             language: .swift,
@@ -1169,7 +1169,7 @@ struct SwiftGenericBinding: Sendable {
                         return (UnsafeRawPointer(bitPattern: reference)!, protocolValue)
                     }
                     let descriptor = try SwiftProtocolDescriptor(
-                        resolver.resolve(
+                        resolver.runtime.resolve(
                             .init(
                                 name: "protocol descriptor for " + name,
                                 language: .swift,
@@ -1262,7 +1262,11 @@ struct SwiftGenericBinding: Sendable {
             let request = NativeDeclaration(linkerName: shapeName, language: .swift, kind: .data)
             if let image = images.first {
                 do {
-                    let descriptor = try resolver.resolve(request, in: image, loading: .loadedOnly)
+                    let descriptor = try resolver.runtime.resolve(
+                        request,
+                        in: image,
+                        loading: .loadedOnly
+                    )
                     return try SwiftExtendedExistentialMetadata(
                         descriptor: descriptor,
                         arguments: generalizedArguments,
@@ -1374,7 +1378,7 @@ struct SwiftGenericBinding: Sendable {
             }
             return [unsafeBitCast(metadata, to: Any.Type.self)]
         }
-        let descriptor: SwiftNominalDescriptor
+        let descriptor: RuntimeNominalDescriptor
         let parameters: [SwiftFormalType]
         if case .reference(let reference, let arguments) = type {
             descriptor = reference
@@ -1405,8 +1409,8 @@ struct SwiftGenericBinding: Sendable {
                 descriptor = declared
             } else {
                 do {
-                    descriptor = try SwiftNominalDescriptor(
-                        resolver.resolve(
+                    descriptor = try RuntimeNominalDescriptor(
+                        resolver.runtime.resolve(
                             .init(
                                 name: "nominal type descriptor for " + declarationName,
                                 language: .swift,
