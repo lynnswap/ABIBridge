@@ -1,10 +1,10 @@
 # Contributing
 
-Use an Apple silicon Mac with Xcode and Swift 6.3 or later. Create a topic branch and open your pull request against `main`. Run the commands below from the repository root unless a command changes directories.
+Use an Apple silicon Mac with Xcode and Swift 6.4 or later. Create a topic branch and open your pull request against `main`. Run the commands below from the repository root unless a command changes directories.
 
 ## Select Xcode
 
-CI checks Xcode 26.6 and 27.0. To choose an installed version for your shell, set `DEVELOPER_DIR` and confirm the toolchain:
+CI uses Xcode 27.0. To choose an installed version for your shell, set `DEVELOPER_DIR` and confirm the toolchain:
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode_27.app/Contents/Developer
@@ -12,7 +12,7 @@ xcodebuild -version
 xcrun swift --version
 ```
 
-For Xcode 26.6, use `/Applications/Xcode_26.6.app/Contents/Developer`. Adjust the path if your local installation has a different name.
+Adjust the path if your local installation has a different name.
 
 ## Format Swift code
 
@@ -99,15 +99,14 @@ bash scripts/test-native-consumer.sh
 
 This builds C, C++, Objective-C++, and Swift clients of the public product. It also runs the Swift compiler probes, which inspect generated code for argument passing, results, ownership, and pointer authentication across architectures. To run only the probes, use `bash scripts/test-codegen.sh`; it runs all of them and then lists the ones that failed. The tuple-result probe also builds a small consumer, in the directory that `ABI_CONSUMER_BUILD_DIR` selects, to compare ABIBridge's own placement of tuple results with the compiler's.
 
-Inferred struct and enum conventions depend on a checked-in list of the SDK's `@frozen @_addressableForDependencies` declarations. When a new SDK adds one, `scripts/check-inferred-swift-value-codegen.py` fails until you regenerate the list with each supported Xcode:
+Inferred struct and enum conventions depend on a checked-in list of the SDK's `@frozen @_addressableForDependencies` declarations. When a new SDK adds one, `scripts/check-inferred-swift-value-codegen.py` fails until you regenerate the list with the SDKs used by CI:
 
 ```sh
 python3 scripts/generate-swift-self-addressable-types.py \
-  --developer-dir /Applications/Xcode_26.6.app/Contents/Developer \
   --developer-dir /Applications/Xcode_27.app/Contents/Developer
 ```
 
-For the subset used by CI, run `bash scripts/test-native-consumer.sh focused` and `bash scripts/test-codegen.sh`. The focused mode checks external headers, optimized C linkage, and compiler-sensitive Swift entry points. CI runs both with each supported Xcode. `bash scripts/test-native-consumer.sh swiftui` runs the public SwiftUI consumer and its contract check. Set `ABI_CONSUMER_BUILD_DIR` to choose a separate build directory for another toolchain.
+For the subset used by CI, run `bash scripts/test-native-consumer.sh focused` and `bash scripts/test-codegen.sh`. The focused mode checks external headers, optimized C linkage, and compiler-sensitive Swift entry points. CI runs both with Xcode 27.0. `bash scripts/test-native-consumer.sh swiftui` runs the public SwiftUI consumer and its contract check. Set `ABI_CONSUMER_BUILD_DIR` to choose a separate build directory for another toolchain.
 
 Run the architecture fixtures and the trampoline comparison when changing ABI handling:
 
@@ -160,13 +159,11 @@ Older `actionlint` versions do not recognize GitHub's [official `xcode-27` runne
 
 ## What CI runs
 
-[CI](.github/workflows/ci.yml) uses eight macOS jobs, each sized to take about ten minutes:
+[CI](.github/workflows/ci.yml) uses six macOS jobs, each sized to take about ten minutes:
 
 | Job | Xcode | Runner | Checks |
 | --- | --- | --- | --- |
-| Runtime and compiler codegen | 26.6 | `macos-26` | macOS Core and Runtime, then the compiler codegen checks |
 | Runtime and compiler codegen | 27.0 | `xcode-27` | macOS Core and Runtime, then the compiler codegen checks |
-| Consumers | 26.6 | `macos-26` | Focused external consumers and iOS Simulator Core and Runtime in parallel |
 | Consumers | 27.0 | `xcode-27` | Focused external consumers, then the SwiftUI consumer |
 | Public API | 27.0 | `xcode-27` | Manifest and whitespace checks, then the public API suite in four processes |
 | iOS and tvOS SDKs | 27.0 | `xcode-27` | Both products for iOS and tvOS; Release build of the arm64 validation app for iOS |

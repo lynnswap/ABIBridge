@@ -81,23 +81,13 @@ jobs:
       - run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
 
   runtime-tests:
-    name: Runtime and compiler codegen (Xcode ${{ matrix.xcode }})
+    name: Runtime and compiler codegen (Xcode 27.0)
     needs: prior-validation
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: xcode-27
     timeout-minutes: 30
     env:
-      DEVELOPER_DIR: ${{ matrix.developer_dir }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - xcode: '26.6'
-            runner: macos-26
-            developer_dir: /Applications/Xcode_26.6.app/Contents/Developer
-          - xcode: '27.0'
-            runner: xcode-27
-            developer_dir: /Applications/Xcode_27.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -130,29 +120,19 @@ jobs:
         if: always() && (failure() || cancelled())
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: runtime-tests-xcode-${{ matrix.xcode }}-${{ github.run_attempt }}
+          name: runtime-tests-xcode-27.0-${{ github.run_attempt }}
           path: ${{ runner.temp }}/DerivedData/Logs/Test
           if-no-files-found: warn
           retention-days: 7
 
   consumer-tests:
-    name: Consumers (Xcode ${{ matrix.xcode }})
+    name: Consumers (Xcode 27.0)
     needs: prior-validation
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action != 'closed') && needs.prior-validation.outputs.validated != 'true' }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: xcode-27
     timeout-minutes: 40
     env:
-      DEVELOPER_DIR: ${{ matrix.developer_dir }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - xcode: '26.6'
-            runner: macos-26
-            developer_dir: /Applications/Xcode_26.6.app/Contents/Developer
-          - xcode: '27.0'
-            runner: xcode-27
-            developer_dir: /Applications/Xcode_27.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -166,7 +146,7 @@ jobs:
           echo "ABI_TEST_BUILD_DIR=$RUNNER_TEMP/DerivedData" >> "$GITHUB_ENV"
           echo "ABI_CONSUMER_BUILD_DIR=$RUNNER_TEMP/NativeConsumer" >> "$GITHUB_ENV"
       - name: Test public compiler boundaries and optimized native linkage
-        if: ${{ !cancelled() && matrix.xcode == '27.0' }}
+        if: ${{ !cancelled() }}
         timeout-minutes: 25
         run: |
           if [[ -d Sources/ABIBridgeRuntime ]]; then
@@ -175,52 +155,15 @@ jobs:
             bash scripts/test-native-consumer.sh
           fi
       - name: Test SwiftUI public consumer
-        if: ${{ !cancelled() && matrix.xcode == '27.0' && hashFiles('Sources/ABIBridgeRuntime/*.swift') != '' }}
+        if: ${{ !cancelled() && hashFiles('Sources/ABIBridgeRuntime/*.swift') != '' }}
         timeout-minutes: 10
         run: bash scripts/test-native-consumer.sh swiftui
-      - name: Test native consumers and iOS Simulator
-        if: ${{ !cancelled() && matrix.xcode == '26.6' }}
-        timeout-minutes: 35
-        run: |
-          task_status=0
-          task_consumer_log="$RUNNER_TEMP/native-consumer-xcode-26.6.log"
-          (
-            if [[ -d Sources/ABIBridgeRuntime ]]; then
-              bash scripts/test-native-consumer.sh focused
-            else
-              bash scripts/test-native-consumer.sh
-            fi
-          ) > "$task_consumer_log" 2>&1 &
-          task_consumer_pid=$!
-          if [[ -f scripts/test-simulators.py ]]; then
-            task_options=()
-            if [[ -d Sources/ABIBridgeRuntime ]]; then
-              task_options+=(--scheme ABIBridgeRuntime --skip-swiftui-build)
-            fi
-            if ! python3 scripts/test-simulators.py --platforms iOS \
-              --build-dir "$ABI_TEST_BUILD_DIR" \
-              --result-dir "$RUNNER_TEMP/SimulatorResults" "${task_options[@]}"; then
-              task_status=1
-            fi
-          fi
-          if ! wait "$task_consumer_pid"; then task_status=1; fi
-          cat "$task_consumer_log"
-          exit "$task_status"
-      - name: Clean up interrupted Simulator tests
-        if: always()
-        run: |
-          if compgen -G "$RUNNER_TEMP/SimulatorResults/*.device.json" > /dev/null; then
-            python3 scripts/test-simulators.py --cleanup --result-dir "$RUNNER_TEMP/SimulatorResults"
-          fi
       - name: Preserve failed test diagnostics
         if: always() && (failure() || cancelled())
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: consumer-tests-xcode-${{ matrix.xcode }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/SimulatorResults
-            ${{ runner.temp }}/DerivedData/Logs/Test
-            ${{ runner.temp }}/native-consumer-xcode-26.6.log
+          name: consumer-tests-xcode-27.0-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/DerivedData/Logs/Test
           if-no-files-found: warn
           retention-days: 7
 

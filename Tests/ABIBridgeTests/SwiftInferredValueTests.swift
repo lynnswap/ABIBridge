@@ -1793,7 +1793,6 @@ struct SwiftInferredValueTests {
         }
     }
 
-    #if compiler(>=6.4)
     @available(macOS 26.0, *)
     @Test func declaredClosureLifetimesKeepTheirInputStorage() async throws {
         try await runtime.prepare { _ async throws in
@@ -2091,7 +2090,6 @@ struct SwiftInferredValueTests {
             )
         }
     }
-    #endif
 
     @available(macOS 26.0, *)
     @Test func declaredLifetimeInputsSelectTheirNativeStorage() async throws {
@@ -2543,11 +2541,9 @@ struct SwiftInferredValueTests {
                     s += "!"
                     return View(Int64(s.utf8.count))
                 }
-                #if compiler(>=6.4)
                 @inline(never) public func makeBorrower() -> @_lifetime(borrow s) (_ s: String) -> View {
                     { s in View(Int64(s.utf8.count)) }
                 }
-                #endif
                 public struct Wide {
                     public var text: String
                     public var a: Int64
@@ -2729,7 +2725,6 @@ struct SwiftInferredValueTests {
                     in: scope
                 )
             }
-            #if compiler(>=6.4)
             // A closure's function type does not record its lifetime
             // dependencies either.
             await expectUndecided("argument 0 of type Swift.String", naming: stringSets) {
@@ -2744,7 +2739,6 @@ struct SwiftInferredValueTests {
                     in: scope
                 )
             }
-            #endif
             // Plain's static value witnesses decide it and leave the bit clear.
             let make = try await runtime.resolve(
                 .swift(

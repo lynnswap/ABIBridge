@@ -123,7 +123,6 @@ public let importedTypes: [Any.Type] = [timespec.self, CFComparisonResult.self, 
 @_lifetime(borrow a, borrow b) @inline(never) public func borrowBoth(_ a: String, _ b: String) -> View { View(1) }
 @inline(never) public func takeBoth(_ a: String, _ b: String) -> Int64 { 1 }
 
-#if compiler(>=6.4)
 // Function types record lifetime dependencies only in Swift 6.4 and later,
 // and neither their mangling nor a field record shows them.
 @inline(never) public func callBorrowingString(_ f: @_lifetime(borrow s) (_ s: String) -> View, _ s: String) -> Int64 { f(s).n }
@@ -136,7 +135,6 @@ public let importedTypes: [Any.Type] = [timespec.self, CFComparisonResult.self, 
 @inline(never) public func callBorrowingGeneric<Value: ~Escapable>(_ f: @_lifetime(borrow s) (_ s: String) -> Value, _ s: String) { _ = f(s) }
 public struct HoldsBorrowing { public var f: @_lifetime(borrow s) (_ s: String) -> View }
 public struct HoldsString { public var f: (String) -> View }
-#endif
 
 extension Label {
     @_lifetime(borrow self) @inline(never) public func scopedGeneric<T>(_ value: T) -> View {

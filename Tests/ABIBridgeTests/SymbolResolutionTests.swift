@@ -229,7 +229,7 @@ struct SymbolResolutionTests {
         #expect(unsafe alias.withUnsafeAddress { $0.load(as: Int32.self) } == 32)
     }
 
-    @Test func fixtureCompilerMatchesTheTestToolchain() async throws {
+    @Test func fixtureCompilerSupportsSwift64() async throws {
         let module = "Compiler_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
         let fixture = try FixtureLibrary(
             swiftModule: module,
@@ -253,11 +253,7 @@ struct SymbolResolutionTests {
             ),
             in: .path(fixture.libraryURL)
         )
-        #if compiler(>=6.4)
         #expect(try unsafe function.unsafeInvoke() == 64)
-        #else
-        #expect(try unsafe function.unsafeInvoke() == 63)
-        #endif
     }
 
     @Test func exactSwiftSpellingsUseTheSameRetainedImage() async throws {

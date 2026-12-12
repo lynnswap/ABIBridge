@@ -371,7 +371,7 @@ extension NativeSwiftClosure {
         try self.init(asyncBody: body)
     }
 
-    // Swift 6.3 crashes when a concrete tuple argument crosses an async parameter
+    // Swift 6.4.4 crashes when a concrete tuple argument crosses an async parameter
     // pack. Keep single-argument callback construction generic at this boundary.
     public init<Result, Failure: Error, Argument>(
         _ body: @escaping @Sendable (Argument) async throws(Failure) -> Result
@@ -734,7 +734,7 @@ extension NativeSwiftClosure {
         )
     }
 
-    // Swift 6.3 mismanages async task allocations when a same-type requirement
+    // Swift 6.4.4 mismanages async task allocations when a same-type requirement
     // decomposes Signature into a parameter pack. Transparent entry thunks keep
     // that requirement out of the implementation frame, including in Debug builds.
 

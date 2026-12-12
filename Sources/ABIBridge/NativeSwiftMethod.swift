@@ -223,7 +223,7 @@ public struct NativeBoundSwiftMethod<Signature> {
 }
 
 extension NativeSwiftMethod {
-    // Swift 6.3 mismanages async task allocations when a same-type requirement
+    // Swift 6.4.4 mismanages async task allocations when a same-type requirement
     // decomposes Signature into a parameter pack. Transparent entry thunks keep
     // that requirement out of the implementation frame, including in Debug builds.
 
